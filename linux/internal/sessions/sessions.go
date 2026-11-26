@@ -49,12 +49,14 @@ type Row struct {
 	LastActivity   time.Time
 	BackgroundJobs int
 	SnoozedUntil   time.Time // set only for rows in the Snoozed group
+	ETAs           []ETA     // finish estimates recorded with the eta skill
 }
 
 // Reader loads sessions. Zero-valued function fields use the real system.
 type Reader struct {
 	ConfigDir  string // ~/.claude or $CLAUDE_CONFIG_DIR
 	DesktopDir string // the desktop app's claude-code-sessions folder; may not exist
+	ETADir     string // where the eta skill records estimates; empty to skip
 	Alive      func(pid int) bool
 	Jobs       func() map[int]int
 
@@ -138,7 +140,12 @@ func (r *Reader) Load() ([]Row, error) {
 			continue
 		}
 		seen[id] = true
-		rows = append(rows, r.makeRow(id, live, desktop, jobs[int(pid)]))
+		row := r.makeRow(id, live, desktop, jobs[int(pid)])
+		now := time.Now()
+		for _, t := range ETATasks(r.ETADir, row.SessionID, now) {
+			row.ETAs = append(row.ETAs, Estimate(t, now, alive, nil))
+		}
+		rows = append(rows, row)
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		if rows[i].Group != rows[j].Group {

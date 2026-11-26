@@ -69,7 +69,7 @@ func reader() *sessions.Reader {
 	if dir == "" {
 		dir = sessions.DefaultDesktopDir()
 	}
-	return &sessions.Reader{ConfigDir: sessions.DefaultConfigDir(), DesktopDir: dir}
+	return &sessions.Reader{ConfigDir: sessions.DefaultConfigDir(), DesktopDir: dir, ETADir: sessions.DefaultETADir()}
 }
 
 func client() *usage.Client {

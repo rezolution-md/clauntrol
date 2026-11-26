@@ -117,6 +117,9 @@ func Text(rows []sessions.Row, st usage.State, sessionsErr error, now time.Time)
 			if r.Detail != "" {
 				b.WriteString("    " + Truncate(r.Detail, 100) + "\n")
 			}
+			for _, e := range r.ETAs {
+				b.WriteString("    " + Truncate(e.Line(now), 100) + "\n")
+			}
 			if r.BackgroundJobs > 0 {
 				fmt.Fprintf(&b, "    ↻ %s running\n", plural(r.BackgroundJobs, "command"))
 			}

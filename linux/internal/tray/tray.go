@@ -202,6 +202,10 @@ func buildMenu(rows []sessions.Row, st usage.State, rowsErr error, notice string
 			if r.Detail != "" && g != sessions.Idle {
 				info("      " + output.Truncate(r.Detail, 70))
 			}
+			for _, e := range r.ETAs {
+				// Minute precision keeps the menu from being rebuilt every few seconds.
+				info("      " + output.Truncate(e.Line(now.Truncate(time.Minute)), 70))
+			}
 			switch g {
 			case sessions.NeedsYou:
 				items = append(items, menuItem{kind: kindSnooze, label: "      Snooze", row: r, hours: sessions.SnoozeChoices})
