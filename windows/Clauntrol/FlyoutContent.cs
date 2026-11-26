@@ -85,12 +85,48 @@ public static class FlyoutContent
         AddGroup(list, model, theme, Group.Idle, Color.FromRgb(0x8E, 0x8E, 0x93), collapsible: true, close);
         AddGroup(list, model, theme, Group.Snoozed, Color.FromRgb(0xAF, 0x52, 0xDE), collapsible: true, close);
         if (model.Rows.Count == 0) list.Children.Add(Text("No open Claude Code sessions.", 13, theme.Secondary));
-        root.Children.Add(new ScrollViewer
+        var scroller = new ScrollViewer
         {
             Content = list, MaxHeight = MaxListHeight,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-        });
+        };
+        scroller.Resources.Add(typeof(ScrollBar), ThinScrollBar(theme));
+        root.Children.Add(scroller);
         return root;
+    }
+
+    /// <summary>A thin rounded scrollbar in the theme's colours, like Windows 11's own.</summary>
+    private static Style ThinScrollBar(Theme theme)
+    {
+        var thumbColor = theme.Dark ? "#66FFFFFF" : "#59000000";
+        var xaml = $$"""
+            <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ScrollBar">
+              <Setter Property="Width" Value="8"/>
+              <Setter Property="MinWidth" Value="8"/>
+              <Setter Property="Background" Value="Transparent"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="Transparent" Margin="0,4,2,4">
+                      <Track x:Name="PART_Track" IsDirectionReversed="True">
+                        <Track.Thumb>
+                          <Thumb>
+                            <Thumb.Template>
+                              <ControlTemplate TargetType="Thumb">
+                                <Border CornerRadius="3" Background="{{thumbColor}}" Width="5" HorizontalAlignment="Right"/>
+                              </ControlTemplate>
+                            </Thumb.Template>
+                          </Thumb>
+                        </Track.Thumb>
+                      </Track>
+                    </Grid>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            """;
+        return (Style)System.Windows.Markup.XamlReader.Parse(xaml);
     }
 
     private static void TextElement(FrameworkElement e, Theme theme)

@@ -2,8 +2,8 @@
 
 A small menu bar app for people who run several Claude Code sessions at once. One glance
 shows how much of your plan's usage limits is left, which sessions are working, and which
-ones are waiting for you. For macOS, and for Linux as a tray icon, bar module or terminal
-command ([Linux](#linux)).
+ones are waiting for you. For macOS, for [Windows](#windows) as a tray icon with a panel, and
+for [Linux](#linux) as a tray icon, bar module or terminal command.
 
 <img src="docs/popover.png" width="360" alt="Clauntrol popover: usage limits at the top, then sessions grouped as working now, running in background, needs you, finished but not seen, and idle">
 
@@ -172,6 +172,58 @@ Not yet tested:
 
 Reports welcome.
 
+## Windows
+
+A tray icon (the same ring, with a Claude-orange dot when a session needs you) that opens a
+panel like the macOS one when you click it: limits, sessions in the same groups, snooze and
+wake buttons, and a `…` menu with **Launch at login** and **Renew login automatically**.
+Right-click the icon for Open, Refresh and Quit. Windows 10 and 11; the panel's translucent
+background needs Windows 11.
+
+### Where your sessions run
+
+| Where | What Clauntrol shows | Clicking it |
+|---|---|---|
+| Claude desktop app | Same as macOS: title, the session's question, "Finished · not seen" | Opens the session in the app |
+| VS Code with the Claude Code extension | Last message; a session whose last message is a question is under "Needs you" | Opens or focuses it in VS Code |
+| Terminal `claude` | Same as VS Code | Copies `cd /d "…" && claude --resume …` to paste in a terminal |
+
+Sessions inside WSL live in Linux; use the Linux build there.
+
+### Install
+
+Download `Clauntrol-windows-x64.zip` (or `-arm64` for ARM PCs) from the
+[latest release](https://github.com/rezolution-md/clauntrol/releases/latest), unzip it, and
+run `Clauntrol.exe`. It is one file with nothing else to install (about 70 MB, because it
+carries its own .NET).
+
+The download isn't signed, so the first time Windows shows **"Windows protected your PC"**:
+click **More info**, then **Run anyway**. You can check the file against `SHA256SUMS` in the
+release (`Get-FileHash Clauntrol.exe`).
+
+Clauntrol reads the login from `%USERPROFILE%\.claude\.credentials.json` (or
+`%CLAUDE_CONFIG_DIR%`) and keeps its own state in `%LOCALAPPDATA%\Clauntrol` and settings in
+`%APPDATA%\Clauntrol\settings.json`. If the desktop app keeps its sessions somewhere unusual,
+set `"desktopSessionsDir"` there.
+
+### What has and hasn't been tested on Windows
+
+Tested on GitHub's Windows machines:
+- the unit tests;
+- the panel and icons rendered with made-up data;
+- reading a profile laid out like Claude Code's (a terminal session with a question and a
+  background command, a desktop-app session waiting on you);
+- starting the tray app, and a second start handing over to the first.
+
+Not tested yet, because nobody on the project runs Windows:
+- how the tray icon and panel look and feel on a real desktop: placement next to the
+  taskbar (bottom, top, sides), several monitors, display scaling, light and dark mode;
+- the Claude desktop app's real session folder;
+- the links that open sessions;
+- the ARM build.
+
+If you try it, an issue saying what worked and what didn't is very welcome.
+
 ## How it works and what it touches
 
 Everything happens on your Mac, apart from one request to Anthropic.
@@ -227,7 +279,8 @@ Each of these, except `--demo`, asks for the limits once.
 
 ## Tests
 
-macOS: `scripts/test.sh`. Linux: `cd linux && go test ./...`.
+macOS: `scripts/test.sh`. Linux: `cd linux && go test ./...`. Windows logic (runs on any
+OS with the .NET 10 SDK): `cd windows && dotnet test Clauntrol.Core.Tests`.
 
 ## License
 
