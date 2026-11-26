@@ -342,6 +342,12 @@ public static class FlyoutContent
         var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Top };
         var login = new MenuItem { Header = "Launch at login", IsCheckable = true, IsChecked = model.LaunchAtLogin };
         login.Click += (_, _) => model.LaunchAtLogin = login.IsChecked;
+        var about = new MenuItem { Header = "Made by Less Work" };
+        about.Click += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://less-work.com") { UseShellExecute = true }); }
+            catch { }
+        };
         var quit = new MenuItem { Header = "Quit Clauntrol" };
         quit.Click += (_, _) => System.Windows.Application.Current.Shutdown();
         menu.Items.Add(login);
@@ -356,6 +362,7 @@ public static class FlyoutContent
             menu.Items.Add(disconnect);
         }
         menu.Items.Add(new Separator());
+        menu.Items.Add(about);
         menu.Items.Add(quit);
         menu.IsOpen = true;
     }

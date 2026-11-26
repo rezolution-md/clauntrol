@@ -117,6 +117,7 @@ const (
 	kindConnect
 	kindDisconnect
 	kindQuit
+	kindAbout
 	kindSnooze
 	kindWake
 )
@@ -203,7 +204,8 @@ func buildMenu(rows []sessions.Row, st usage.State, rowsErr error, notice string
 		items = append(items, menuItem{kind: kindDisconnect, label: "Disconnect from Claude Code",
 			tooltip: "Removes Clauntrol from Claude Code's status line and puts back the one you had before."})
 	}
-	items = append(items, menuItem{kind: kindQuit, label: "Quit Clauntrol"})
+	items = append(items, menuItem{kind: kindAbout, label: "Made by Less Work"},
+		menuItem{kind: kindQuit, label: "Quit Clauntrol"})
 	return items
 }
 
@@ -269,6 +271,10 @@ func (a *app) rebuild(items []menuItem) {
 				}
 				a.refreshSessions()
 				a.render()
+			})
+		case kindAbout:
+			a.listen(systray.AddMenuItem(it.label, "less-work.com"), done, func() {
+				_ = execRunner{}.Run("xdg-open", "", "https://less-work.com")
 			})
 		case kindQuit:
 			a.listen(systray.AddMenuItem(it.label, ""), done, systray.Quit)

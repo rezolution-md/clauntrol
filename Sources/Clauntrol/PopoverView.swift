@@ -137,6 +137,7 @@ struct PopoverView: View {
                         .help("Removes Clauntrol from Claude Code's status line and puts back the one you had before.")
                 }
                 Divider()
+                Button("Made by Less Work") { NSWorkspace.shared.open(URL(string: "https://less-work.com")!) }
                 Button("Quit Clauntrol") { NSApplication.shared.terminate(nil) }
             } label: {
                 Image(systemName: "ellipsis.circle")

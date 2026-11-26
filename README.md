@@ -322,3 +322,5 @@ OS with the .NET 10 SDK): `cd windows && dotnet test Clauntrol.Core.Tests`.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Made by [Less Work](https://less-work.com).
