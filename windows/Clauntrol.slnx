@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Clauntrol.Core.Tests/Clauntrol.Core.Tests.csproj" />
+  <Project Path="Clauntrol.Core/Clauntrol.Core.csproj" />
+</Solution>
