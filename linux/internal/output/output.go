@@ -81,13 +81,10 @@ func Text(rows []sessions.Row, st usage.State, sessionsErr error, now time.Time)
 		if st.Snapshot.Extra != nil {
 			b.WriteString(LimitLine(*st.Snapshot.Extra, now) + "\n")
 		}
-		fmt.Fprintf(&b, "(limits updated %s)\n", Ago(st.Snapshot.FetchedAt, now))
+		fmt.Fprintf(&b, "(limits from Claude Code's status line, %s)\n", Ago(st.Snapshot.FetchedAt, now))
 	}
 	if st.Problem != "" {
 		b.WriteString("! " + st.Problem + "\n")
-	}
-	if st.SaveWarning {
-		b.WriteString("! A renewed login couldn't be saved yet; it will be retried on the next check.\n")
 	}
 	if sessionsErr != nil {
 		b.WriteString("! Couldn't read Claude Code's session files.\n")

@@ -3,13 +3,15 @@
 package main
 
 import (
-	"context"
+	"bytes"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"time"
 
 	"github.com/rezolution-md/clauntrol/linux/internal/config"
-	"github.com/rezolution-md/clauntrol/linux/internal/login"
 	"github.com/rezolution-md/clauntrol/linux/internal/output"
 	"github.com/rezolution-md/clauntrol/linux/internal/sessions"
 	"github.com/rezolution-md/clauntrol/linux/internal/tray"
@@ -26,13 +28,14 @@ Usage:
   clauntrol status               print limits and sessions
   clauntrol status --waybar      one JSON object for a Waybar custom module
   clauntrol status --line        one line for Polybar, i3blocks and similar
-  clauntrol status --refresh     check the limits now instead of using recent numbers
+  clauntrol connect              show plan limits: make Clauntrol Claude Code's status line
+                                 (keeps any status line you already have)
+  clauntrol disconnect           undo connect and put your previous status line back
   clauntrol snooze <session> 2h|6h|24h
                                  hide a waiting session from Needs you and the count
   clauntrol wake <session>       end a snooze now
                                  (<session> is the short id shown by status, or part of its title)
   clauntrol config               show settings
-  clauntrol config renew on|off  let Clauntrol renew an expired Claude Code login
   clauntrol version
 
 Unofficial; not made or endorsed by Anthropic.
@@ -42,7 +45,7 @@ func main() {
 	args := os.Args[1:]
 	if len(args) == 0 {
 		tray.Run(tray.Deps{Reader: reader(), Snoozes: sessions.DefaultSnoozeStore(),
-			CacheDir: usage.DefaultCacheDir(), Client: client})
+			Claude: claudeSettings(), Executable: executable()})
 		return
 	}
 	switch args[0] {
@@ -50,6 +53,16 @@ func main() {
 		os.Exit(status(args[1:]))
 	case "config":
 		os.Exit(configure(args[1:]))
+	case "statusline":
+		os.Exit(statusLine())
+	case "connect":
+		os.Exit(connect())
+	case "disconnect":
+		if err := claudeSettings().Disconnect(); err != nil {
+			fmt.Fprintln(os.Stderr, "couldn't disconnect:", err)
+			os.Exit(1)
+		}
+		fmt.Println("Disconnected. Claude Code's previous status line is back.")
 	case "snooze":
 		os.Exit(snooze(args[1:]))
 	case "wake":
@@ -72,24 +85,63 @@ func reader() *sessions.Reader {
 	return &sessions.Reader{ConfigDir: sessions.DefaultConfigDir(), DesktopDir: dir, ETADir: sessions.DefaultETADir()}
 }
 
-func client() *usage.Client {
-	return &usage.Client{
-		Store:        login.Default(sessions.DefaultConfigDir()),
-		HTTP:         usage.HTTPDoer{},
-		AllowRenewal: config.Load().RenewLogin,
+func claudeSettings() usage.ClaudeSettings {
+	return usage.DefaultClaudeSettings(sessions.DefaultConfigDir())
+}
+
+func executable() string {
+	if p, err := os.Executable(); err == nil {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			return real
+		}
+		return p
 	}
+	return "clauntrol"
+}
+
+// statusLine runs as Claude Code's status line command: it saves the plan limits Claude Code
+// passes in, then shows whatever status line the user had before (or nothing).
+func statusLine() int {
+	input, _ := io.ReadAll(os.Stdin)
+	usage.Record(input, time.Now(), usage.LimitsFile())
+	previous := claudeSettings().PreviousCommand()
+	if previous == "" {
+		return 0
+	}
+	cmd := exec.Command("/bin/sh", "-c", previous)
+	cmd.Stdin = bytes.NewReader(input)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		if exit, ok := err.(*exec.ExitError); ok {
+			return exit.ExitCode()
+		}
+		return 1
+	}
+	return 0
+}
+
+func connect() int {
+	s := claudeSettings()
+	if err := s.Connect(executable()); err != nil {
+		fmt.Fprintln(os.Stderr, "couldn't connect:", err)
+		return 1
+	}
+	fmt.Printf("Connected: Clauntrol is now Claude Code's status line (in %s).\n", s.SettingsFile)
+	if prev := s.PreviousCommand(); prev != "" {
+		fmt.Printf("Your previous status line (%s) still shows; Clauntrol runs it.\n", prev)
+	}
+	fmt.Println("Limits appear after your next message in a Claude Code session. Undo with: clauntrol disconnect")
+	return 0
 }
 
 func status(args []string) int {
-	mode, manual := "text", false
+	mode := "text"
 	for _, a := range args {
 		switch a {
 		case "--waybar":
 			mode = "waybar"
 		case "--line":
 			mode = "line"
-		case "--refresh":
-			manual = true
 		default:
 			fmt.Fprintf(os.Stderr, "unknown option %q\n", a)
 			return 2
@@ -97,15 +149,8 @@ func status(args []string) int {
 	}
 	rows, rowsErr := reader().Load()
 	rows = sessions.DefaultSnoozeStore().Apply(rows, time.Now())
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	// Refresh only fetches when the shared pace allows, so bars can call this every few
-	// seconds; otherwise it returns the numbers another call already fetched.
-	st, err := usage.Refresh(ctx, usage.DefaultCacheDir(), client(), manual)
-	if err != nil {
-		st = usage.Load(usage.DefaultCacheDir())
-	}
 	now := time.Now()
+	st := usage.Load(claudeSettings(), now)
 	switch mode {
 	case "waybar":
 		fmt.Println(string(output.Waybar(rows, st, rowsErr, now)))
@@ -183,37 +228,24 @@ func wake(args []string) int {
 }
 
 func configure(args []string) int {
-	c := config.Load()
-	switch {
-	case len(args) == 0:
-		fmt.Printf("settings file:        %s\n", config.Path())
-		fmt.Printf("renew login:          %v\n", onOff(c.RenewLogin))
-		dir := c.DesktopSessionsDir
-		if dir == "" {
-			dir = sessions.DefaultDesktopDir() + " (default)"
-		}
-		fmt.Printf("desktop app sessions: %s\n", dir)
-		return 0
-	case len(args) == 2 && args[0] == "renew" && (args[1] == "on" || args[1] == "off"):
-		c.RenewLogin = args[1] == "on"
-		if err := c.Save(); err != nil {
-			fmt.Fprintln(os.Stderr, "couldn't save settings:", err)
-			return 1
-		}
-		fmt.Println("renew login:", args[1])
-		if c.RenewLogin {
-			fmt.Println("Clauntrol will now renew an expired Claude Code login and save it to " +
-				login.Default(sessions.DefaultConfigDir()).Path + ". This replaces the login the claude command uses.")
-		}
-		return 0
+	if len(args) != 0 {
+		fmt.Fprint(os.Stderr, "usage: clauntrol config\n")
+		return 2
 	}
-	fmt.Fprint(os.Stderr, "usage: clauntrol config [renew on|off]\n")
-	return 2
+	c := config.Load()
+	fmt.Printf("settings file:        %s\n", config.Path())
+	fmt.Printf("connected for limits: %v\n", onOff(claudeSettings().IsConnected()))
+	dir := c.DesktopSessionsDir
+	if dir == "" {
+		dir = sessions.DefaultDesktopDir() + " (default)"
+	}
+	fmt.Printf("desktop app sessions: %s\n", dir)
+	return 0
 }
 
 func onOff(b bool) string {
 	if b {
-		return "on"
+		return "yes"
 	}
-	return "off"
+	return "no"
 }

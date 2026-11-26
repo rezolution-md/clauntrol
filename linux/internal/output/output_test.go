@@ -66,8 +66,8 @@ func TestWaybar(t *testing.T) {
 		t.Errorf("got %v", out)
 	}
 	var none map[string]any
-	_ = json.Unmarshal(Waybar(nil, usage.State{Problem: "No Claude Code login found."}, nil, now), &none)
-	if none["text"] != "–" || !strings.Contains(none["tooltip"].(string), "No Claude Code login") {
+	_ = json.Unmarshal(Waybar(nil, usage.State{Problem: "Not connected to Claude Code"}, nil, now), &none)
+	if none["text"] != "–" || !strings.Contains(none["tooltip"].(string), "Not connected to Claude Code") {
 		t.Errorf("got %v", none)
 	}
 }
@@ -89,8 +89,8 @@ func TestTextListsGroupsInOrder(t *testing.T) {
 }
 
 func TestTextEmptyAndErrors(t *testing.T) {
-	got := Text(nil, usage.State{Problem: "Offline. Will try again.", SaveWarning: true}, nil, now)
-	for _, want := range []string{"! Offline", "! A renewed login", "No open Claude Code sessions."} {
+	got := Text(nil, usage.State{Problem: "Not connected to Claude Code"}, nil, now)
+	for _, want := range []string{"! Not connected to Claude Code", "No open Claude Code sessions."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}

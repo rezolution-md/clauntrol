@@ -2,7 +2,6 @@
 package tray
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -10,7 +9,6 @@ import (
 
 	"fyne.io/systray"
 
-	"github.com/rezolution-md/clauntrol/linux/internal/config"
 	"github.com/rezolution-md/clauntrol/linux/internal/output"
 	"github.com/rezolution-md/clauntrol/linux/internal/sessions"
 	"github.com/rezolution-md/clauntrol/linux/internal/usage"
@@ -18,10 +16,10 @@ import (
 
 // Deps are what the tray reads from; main wires the real ones.
 type Deps struct {
-	Reader   *sessions.Reader
-	Snoozes  sessions.SnoozeStore
-	CacheDir string
-	Client   func() *usage.Client
+	Reader     *sessions.Reader
+	Snoozes    sessions.SnoozeStore
+	Claude     usage.ClaudeSettings
+	Executable string // this program, which Claude Code runs as its status line
 }
 
 type app struct {
@@ -44,26 +42,14 @@ func Run(d Deps) {
 
 func (a *app) ready() {
 	systray.SetTitle("Clauntrol")
-	a.state = usage.Load(a.deps.CacheDir)
 	a.refreshSessions()
 	a.render()
-	go a.refreshLimits(false)
 
 	go func() {
-		sessionsTick := time.NewTicker(5 * time.Second)
-		limitsTick := time.NewTicker(usage.Interval)
-		for {
-			select {
-			case <-sessionsTick.C:
-				a.refreshSessions()
-				// Another process may have fetched newer numbers.
-				a.mu.Lock()
-				a.state = usage.Load(a.deps.CacheDir)
-				a.mu.Unlock()
-				a.render()
-			case <-limitsTick.C:
-				a.refreshLimits(false)
-			}
+		// Sessions and limits are both small local files, so they refresh together.
+		for range time.NewTicker(5 * time.Second).C {
+			a.refreshSessions()
+			a.render()
 		}
 	}()
 }
@@ -71,21 +57,10 @@ func (a *app) ready() {
 func (a *app) refreshSessions() {
 	rows, err := a.deps.Reader.Load()
 	rows = a.deps.Snoozes.Apply(rows, time.Now())
+	st := usage.Load(a.deps.Claude, time.Now())
 	a.mu.Lock()
-	a.rows, a.rowsErr = rows, err
+	a.rows, a.rowsErr, a.state = rows, err, st
 	a.mu.Unlock()
-}
-
-func (a *app) refreshLimits(manual bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	st, err := usage.Refresh(ctx, a.deps.CacheDir, a.deps.Client(), manual)
-	a.mu.Lock()
-	if err == nil {
-		a.state = st
-	}
-	a.mu.Unlock()
-	a.render()
 }
 
 func (a *app) setNotice(s string) {
@@ -120,7 +95,7 @@ func (a *app) render() {
 	systray.SetTitle(title)
 	systray.SetTooltip(title + "\n" + strings.TrimSpace(output.Text(rows, st, rowsErr, now)))
 
-	items := buildMenu(rows, st, rowsErr, notice, config.Load().RenewLogin, now)
+	items := buildMenu(rows, st, rowsErr, notice, now)
 	sig := signature(items)
 	a.mu.Lock()
 	unchanged := sig == a.signature
@@ -139,7 +114,8 @@ const (
 	kindSession
 	kindSeparator
 	kindRefresh
-	kindRenew
+	kindConnect
+	kindDisconnect
 	kindQuit
 	kindSnooze
 	kindWake
@@ -154,7 +130,7 @@ type menuItem struct {
 	hours   []int // snooze choices, for kindSnooze
 }
 
-func buildMenu(rows []sessions.Row, st usage.State, rowsErr error, notice string, renew bool, now time.Time) []menuItem {
+func buildMenu(rows []sessions.Row, st usage.State, rowsErr error, notice string, now time.Time) []menuItem {
 	var items []menuItem
 	info := func(s string) { items = append(items, menuItem{kind: kindInfo, label: s}) }
 	info(output.Title(rows, st))
@@ -170,13 +146,15 @@ func buildMenu(rows []sessions.Row, st usage.State, rowsErr error, notice string
 			info(output.LimitLine(*st.Snapshot.Extra, now))
 		}
 		// Rounded to the minute, so the menu is not rebuilt every 5 seconds just for this.
-		info("Limits updated " + output.Ago(st.Snapshot.FetchedAt.Truncate(time.Minute), now.Truncate(time.Minute)))
+		info("Limits from Claude Code " + output.Ago(st.Snapshot.FetchedAt.Truncate(time.Minute), now.Truncate(time.Minute)))
 	}
-	if st.Problem != "" {
-		info("⚠ " + output.Truncate(st.Problem, 80))
+	if st.Problem != "" && st.Connected {
+		info(output.Truncate(st.Problem, 80))
 	}
-	if st.SaveWarning {
-		info("⚠ Renewed login not saved yet; retrying")
+	if !st.Connected {
+		info("Plan limits come from Claude Code's status line.")
+		items = append(items, menuItem{kind: kindConnect, label: "Connect to Claude Code",
+			tooltip: "Adds Clauntrol as the status line in Claude Code's settings.json, keeping any status line you already have."})
 	}
 	if rowsErr != nil {
 		info("⚠ Couldn't read Claude Code's session files")
@@ -220,10 +198,12 @@ func buildMenu(rows []sessions.Row, st usage.State, rowsErr error, notice string
 	}
 	items = append(items,
 		menuItem{kind: kindSeparator},
-		menuItem{kind: kindRefresh, label: "Refresh"},
-		menuItem{kind: kindRenew, label: "Renew login automatically", checked: renew,
-			tooltip: "When your Claude Code login expires, renew it and save it back. This replaces the login the claude command uses."},
-		menuItem{kind: kindQuit, label: "Quit Clauntrol"})
+		menuItem{kind: kindRefresh, label: "Refresh"})
+	if st.Connected {
+		items = append(items, menuItem{kind: kindDisconnect, label: "Disconnect from Claude Code",
+			tooltip: "Removes Clauntrol from Claude Code's status line and puts back the one you had before."})
+	}
+	items = append(items, menuItem{kind: kindQuit, label: "Quit Clauntrol"})
 	return items
 }
 
@@ -270,18 +250,25 @@ func (a *app) rebuild(items []menuItem) {
 		case kindRefresh:
 			a.listen(systray.AddMenuItem(it.label, ""), done, func() {
 				a.refreshSessions()
-				a.refreshLimits(true)
-			})
-		case kindRenew:
-			m := systray.AddMenuItemCheckbox(it.label, it.tooltip, it.checked)
-			a.listen(m, done, func() {
-				c := config.Load()
-				c.RenewLogin = !c.RenewLogin
-				_ = c.Save()
 				a.render()
-				if c.RenewLogin {
-					a.refreshLimits(true)
+			})
+		case kindConnect:
+			a.listen(systray.AddMenuItem(it.label, it.tooltip), done, func() {
+				if err := a.deps.Claude.Connect(a.deps.Executable); err != nil {
+					a.setNotice("Couldn't connect: " + err.Error())
+				} else {
+					a.setNotice("Connected. Limits appear after your next Claude Code message.")
 				}
+				a.refreshSessions()
+				a.render()
+			})
+		case kindDisconnect:
+			a.listen(systray.AddMenuItem(it.label, it.tooltip), done, func() {
+				if err := a.deps.Claude.Disconnect(); err != nil {
+					a.setNotice("Couldn't disconnect: " + err.Error())
+				}
+				a.refreshSessions()
+				a.render()
 			})
 		case kindQuit:
 			a.listen(systray.AddMenuItem(it.label, ""), done, systray.Quit)

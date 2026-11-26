@@ -8,8 +8,6 @@ import (
 )
 
 type Config struct {
-	// RenewLogin lets Clauntrol renew an expired Claude Code login and save it back.
-	RenewLogin bool `json:"renewLogin"`
 	// DesktopSessionsDir overrides where the Claude desktop app keeps its session files.
 	DesktopSessionsDir string `json:"desktopSessionsDir,omitempty"`
 }
