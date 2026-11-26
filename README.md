@@ -83,21 +83,25 @@ Outside the desktop app, "Needs you" is a guess from the session's last message,
 
 ### Install
 
-There are no downloads yet. With Go 1.23 or later:
+Download the program from the [latest release](https://github.com/rezolution-md/clauntrol/releases/latest)
+(one file, nothing else to install; use `arm64` instead of `amd64` on ARM machines):
 
 ```bash
-git clone https://github.com/rezolution-md/clauntrol.git && cd clauntrol/linux
+mkdir -p ~/.local/bin && curl -fL -o ~/.local/bin/clauntrol https://github.com/rezolution-md/clauntrol/releases/latest/download/clauntrol-linux-amd64 && chmod +x ~/.local/bin/clauntrol
 ```
 
-```bash
-CGO_ENABLED=0 go build -o ~/.local/bin/clauntrol ./cmd/clauntrol
-```
+The release also lists SHA256 checksums if you want to verify the file.
 
 To start the tray when you log in:
 
 ```bash
-cp packaging/clauntrol.desktop ~/.config/autostart/
+mkdir -p ~/.config/autostart && curl -fL -o ~/.config/autostart/clauntrol.desktop https://github.com/rezolution-md/clauntrol/releases/latest/download/clauntrol.desktop
 ```
+
+The autostart entry runs `clauntrol`, so `~/.local/bin` must be on your `PATH`.
+
+To build it yourself instead, with Go 1.23 or later: clone the repository, then in `linux/`
+run `CGO_ENABLED=0 go build -o ~/.local/bin/clauntrol ./cmd/clauntrol`.
 
 Waybar module (in `~/.config/waybar/config`, then add `"custom/clauntrol"` to a module list):
 
