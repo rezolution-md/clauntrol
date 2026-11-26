@@ -180,6 +180,8 @@ wake buttons, and a `…` menu with **Launch at login** and **Renew login automa
 Right-click the icon for Open, Refresh and Quit. Windows 10 and 11; the panel's translucent
 background needs Windows 11.
 
+<img src="docs/windows-panel.png" width="360" alt="Clauntrol's Windows panel in dark mode, with made-up sessions">
+
 ### Where your sessions run
 
 | Where | What Clauntrol shows | Clicking it |
