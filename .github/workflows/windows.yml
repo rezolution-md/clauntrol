@@ -25,7 +25,8 @@ jobs:
         run: dotnet test Clauntrol.Core.Tests
 
       - name: Build the app
-        run: dotnet publish Clauntrol -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o out
+        # Same flags as the release, so the test runs what people download.
+        run: dotnet publish Clauntrol -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out
 
       - name: Render the panel and icons with made-up data
         run: |
