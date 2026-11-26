@@ -1,0 +1,114 @@
+# Clauntrol
+
+A small macOS menu bar app for people who run several Claude Code sessions at once. One
+glance shows how much of your plan's usage limits is left, which sessions are working, and
+which ones are waiting for you.
+
+<img src="docs/popover.png" width="360" alt="Clauntrol popover: usage limits at the top, then sessions grouped as working now, running in background, needs you, finished but not seen, and idle">
+
+> Clauntrol is an unofficial community tool. It is not made, endorsed or supported by
+> Anthropic. Claude and Claude Code are trademarks of Anthropic.
+
+## What it shows
+
+**In the menu bar:** a ring for your 5-hour limit and a short summary such as
+`64% ▶2 ?2`: 64 % of the 5-hour limit used, 2 sessions running something, 2 waiting on you.
+The ring turns orange from 80 % and red from 95 %.
+
+**When you click it:**
+
+| Section | What's in it |
+|---|---|
+| Limits | Every limit on your plan's usage card (5-hour, weekly, per-model weekly), with time until reset |
+| Working now | Sessions in the middle of a turn |
+| Running in background | Sessions between turns that left a shell command running |
+| Needs you | Sessions whose last turn ended with a question for you, with the question |
+| Finished · not seen | Sessions that finished a turn since you last opened them |
+| Idle | Everything else, collapsed |
+
+Click a session to open it in the Claude desktop app.
+
+## Requirements
+
+- macOS 14 or later.
+- Claude Code, logged in with a Claude subscription (`claude` in a terminal). The limits
+  come from that login.
+- The Claude desktop app, for the session details (titles, questions, "not seen"). Sessions
+  started only from a terminal are still listed, with less detail.
+- Xcode or the Xcode Command Line Tools (`xcode-select --install`) to build it.
+
+## Build and install
+
+```bash
+git clone https://github.com/rezolution-md/clauntrol.git
+```
+
+```bash
+cd clauntrol && scripts/build-app.sh
+```
+
+```bash
+cp -R build/Clauntrol.app /Applications/ && open /Applications/Clauntrol.app
+```
+
+There are no prebuilt downloads yet; building it yourself avoids macOS warnings about an
+unidentified developer. Run the tests with `scripts/test.sh`.
+
+In the `…` menu at the bottom of the popover you can turn on **Launch at login**.
+
+## How it works and what it touches
+
+Everything happens on your Mac, apart from one request to Anthropic.
+
+- **Sessions** are read every 5 seconds from local files: `~/.claude/sessions/` (which
+  Claude Code sessions are alive and busy) and
+  `~/Library/Application Support/Claude/claude-code-sessions/` (the desktop app's titles and
+  end-of-turn summaries). Background commands are spotted from the process list.
+- **Limits** come from `https://api.anthropic.com/api/oauth/usage`, the endpoint behind
+  Claude Code's usage display, using the login Claude Code keeps in your Keychain
+  (`Claude Code-credentials`). The app asks at most once a minute, normally every
+  5 minutes, and backs off for 5 to 30 minutes when told it is asking too often. The last
+  numbers are kept on screen in the meantime.
+- Nothing else is sent anywhere. There is no analytics.
+
+The first time it reads the Keychain, macOS may ask you to allow access.
+
+### Login renewal (off by default)
+
+Claude Code's login expires every few hours and is renewed whenever you use `claude`. If you
+only use the desktop app, it can stay expired, and Clauntrol will then say so instead of
+showing limits.
+
+Turning on **Renew login automatically** in the `…` menu lets Clauntrol renew it itself,
+the same way `claude` does, and save it back to the Keychain. The new login replaces the one
+`claude` uses. Clauntrol checks the save, keeps retrying it if it fails, and warns you. But
+if it were quit before a failed save succeeded, `claude` would ask you to log in again.
+
+### Things that can break
+
+The usage endpoint and the desktop app's session files are undocumented and can change with
+any Claude update. If the limits stop loading, the session list keeps working, and the
+other way round.
+
+## Command-line checks
+
+```bash
+/Applications/Clauntrol.app/Contents/MacOS/Clauntrol --dump
+```
+
+prints your sessions and limits as text. Also available:
+
+- `--snapshot <path>` writes the popover and menu bar item as PNG files (add `--demo` to
+  use made-up data).
+- `--selfcheck <file.png>` runs the real app, opens its own popover and saves it.
+
+Each of these, except `--demo`, asks for the limits once.
+
+## Known gaps
+
+- A session paused on a permission prompt shows as "Working now".
+- No notifications.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
