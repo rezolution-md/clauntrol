@@ -67,11 +67,50 @@ jobs:
           foreach ($want in @(
             "[NeedsYou] terminal session (work) +1 job -- Should I also update the lockfile?",
             "[NeedsYou] Desktop session (site) -- Deploy to staging now?",
-            "limits: No Claude Code login found",
+            "limits: none yet",
             "-- Run the tests")) {
             if (-not $out.Contains($want)) { throw "missing in --dump output: $want" }
           }
           if ($out -notmatch "title: .* \?2") { throw "title should count 2 waiting sessions" }
+
+      - name: Limits through Claude Code's status line, in Git Bash and PowerShell
+        run: |
+          # A folder with a space, as many real install paths have.
+          $dir = "C:\Program Files\Clauntrol Test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item out/Clauntrol.exe $dir
+          $exe = Join-Path $dir "Clauntrol.exe"
+          $claude = Join-Path $env:USERPROFILE ".claude"
+          New-Item -ItemType Directory -Force $claude | Out-Null
+          @{ model = "opus"; statusLine = @{ type = "command"; command = "echo previous-line" } } | ConvertTo-Json | Set-Content "$claude/settings.json"
+
+          & $exe --connect | Out-Host
+          $command = (Get-Content "$claude/settings.json" | ConvertFrom-Json).statusLine.command
+          Write-Host "status line command: $command"
+          if ($command -notmatch "--statusline") { throw "not connected" }
+          if ($command.Contains(" ") -and -not $command.StartsWith('"') -and -not $command.StartsWith('&')) {
+            if (($command -split " --statusline")[0].Contains(" ")) { throw "unquoted path with spaces" }
+          }
+
+          $json = '{"rate_limits":{"five_hour":{"used_percentage":42,"resets_at":1999999999},"seven_day":{"used_percentage":61,"resets_at":1999999999}}}'
+          # Exactly how Claude Code runs it: Git Bash when installed...
+          $viaBash = $json | & "C:\Program Files\Git\bin\bash.exe" -c $command | Out-String
+          Write-Host "via Git Bash: $viaBash"
+          if ($viaBash -notmatch "previous-line") { throw "Git Bash: previous status line didn't show" }
+          Remove-Item "$claude/clauntrol/limits.json"
+          # ...otherwise PowerShell.
+          $viaPs = $json | powershell.exe -NoProfile -Command $command | Out-String
+          Write-Host "via PowerShell: $viaPs"
+          $limits = Get-Content "$claude/clauntrol/limits.json" | ConvertFrom-Json
+          if ($limits.windows.five_hour.used_percentage -ne 42) { throw "PowerShell: limits not saved" }
+
+          $out = & $exe --dump | Out-String
+          Write-Host $out
+          if ($out -notmatch "5-hour: 42%" -or $out -notmatch "connected to Claude Code's status line: yes") { throw "app didn't read the limits" }
+
+          & $exe --disconnect | Out-Host
+          $after = (Get-Content "$claude/settings.json" | ConvertFrom-Json).statusLine.command
+          if ($after -ne "echo previous-line") { throw "disconnect didn't restore the previous status line: $after" }
 
       - name: The eta skill leaves the processes it checks alone
         run: |

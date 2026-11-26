@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace Clauntrol.Core;
 
@@ -14,104 +12,9 @@ public sealed record UsageSnapshot(IReadOnlyList<LimitWindow> Windows, LimitWind
 
 public enum Level { Normal, Warn, Critical }
 
-public static partial class UsageParser
+public static class UsageParser
 {
     public static Level LevelFor(double percent) => percent >= 95 ? Level.Critical : percent >= 80 ? Level.Warn : Level.Normal;
-
-    /// <summary>
-    /// Reads the usage reply. The `limits` list (what Claude's own usage card is drawn from,
-    /// including per-model limits) is used when present; otherwise the per-window objects.
-    /// </summary>
-    public static UsageSnapshot Parse(string json, DateTimeOffset now)
-    {
-        JsonElement root;
-        try { root = JsonDocument.Parse(json).RootElement; }
-        catch (JsonException) { throw new FormatException("not a usage reply"); }
-        if (root.ValueKind != JsonValueKind.Object) throw new FormatException("not a usage reply");
-
-        var windows = new List<LimitWindow>();
-        if (root.TryGetProperty("limits", out var limits) && limits.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var e in limits.EnumerateArray())
-            {
-                if (e.ValueKind != JsonValueKind.Object || !TryString(e, "kind", out var kind) ||
-                    !e.TryGetProperty("percent", out var p) || p.ValueKind != JsonValueKind.Number) continue;
-                var scope = ScopeName(e);
-                var (id, label) = kind switch
-                {
-                    "session" => ("five_hour", "5-hour"),
-                    "weekly_all" => ("seven_day", "Weekly"),
-                    "weekly_scoped" => ("seven_day_" + (scope ?? "Other").ToLowerInvariant(), "Weekly · " + (scope ?? "Other")),
-                    _ => (kind, LabelFor(kind) + (scope is null ? "" : " · " + scope)),
-                };
-                windows.Add(new LimitWindow(id, label, p.GetDouble(), Time(e)));
-            }
-        }
-        if (windows.Count == 0)
-        {
-            foreach (var prop in root.EnumerateObject())
-            {
-                if (prop.Name == "extra_usage" || prop.Value.ValueKind != JsonValueKind.Object) continue;
-                if (!prop.Value.TryGetProperty("utilization", out var u) || u.ValueKind != JsonValueKind.Number) continue;
-                windows.Add(new LimitWindow(prop.Name, LabelFor(prop.Name), u.GetDouble(), Time(prop.Value)));
-            }
-        }
-        if (windows.Count == 0) throw new FormatException("not a usage reply");
-        windows = windows.OrderBy(w => Rank(w.Id)).ThenBy(w => w.Id, StringComparer.Ordinal).ToList();
-
-        LimitWindow? extra = null;
-        if (root.TryGetProperty("extra_usage", out var x) && x.ValueKind == JsonValueKind.Object &&
-            x.TryGetProperty("is_enabled", out var on) && on.ValueKind == JsonValueKind.True)
-        {
-            var pct = x.TryGetProperty("utilization", out var xu) && xu.ValueKind == JsonValueKind.Number ? xu.GetDouble() : 0;
-            extra = new LimitWindow("extra_usage", "Extra usage", pct, null);
-        }
-        return new UsageSnapshot(windows, extra, now);
-    }
-
-    private static string? ScopeName(JsonElement e)
-    {
-        if (!e.TryGetProperty("scope", out var scope) || scope.ValueKind != JsonValueKind.Object) return null;
-        foreach (var key in new[] { "model", "surface" })
-        {
-            if (!scope.TryGetProperty(key, out var v)) continue;
-            if (v.ValueKind == JsonValueKind.Object && TryString(v, "display_name", out var name)) return name;
-            if (v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s) return s;
-        }
-        return null;
-    }
-
-    internal static string LabelFor(string key)
-    {
-        if (key == "five_hour") return "5-hour";
-        if (key == "seven_day") return "Weekly";
-        var weekly = key.StartsWith("seven_day_");
-        var rest = weekly ? key["seven_day_".Length..] : key;
-        var words = string.Join(" ", rest.Split('_', StringSplitOptions.RemoveEmptyEntries)
-            .Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
-        return weekly ? "Weekly · " + words : words;
-    }
-
-    private static int Rank(string id) =>
-        id == "five_hour" ? 0 : id == "seven_day" ? 1 : id.StartsWith("seven_day_") ? 2 : 3;
-
-    private static bool TryString(JsonElement e, string name, out string value)
-    {
-        value = "";
-        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.String) return false;
-        value = v.GetString() ?? "";
-        return value.Length > 0;
-    }
-
-    private static DateTimeOffset? Time(JsonElement e)
-    {
-        if (!TryString(e, "resets_at", out var s)) return null;
-        if (DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t)) return t;
-        return DateTimeOffset.TryParse(Fraction().Replace(s, ""), CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal, out t) ? t : null;
-    }
-
-    [GeneratedRegex(@"\.\d+")] private static partial Regex Fraction();
 }
 
 public static class Format

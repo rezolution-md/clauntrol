@@ -18,6 +18,9 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--statusline")) return StatusLine();
+        if (args.Contains("--connect")) return Connect(true);
+        if (args.Contains("--disconnect")) return Connect(false);
         if (args.Contains("--dump")) return Dump();
         var snap = Array.IndexOf(args, "--snapshot");
         if (snap >= 0 && snap + 1 < args.Length) return Snapshot(args[snap + 1], args.Contains("--demo"));
@@ -45,6 +48,58 @@ public static class Program
         return app.Run();
     }
 
+    /// <summary>
+    /// Run by Claude Code as its status line command: saves the plan limits it passes in, then
+    /// shows whatever status line the user had before (or nothing).
+    /// </summary>
+    private static int StatusLine()
+    {
+        string input;
+        using (var stdin = new StreamReader(Console.OpenStandardInput(), System.Text.Encoding.UTF8)) input = stdin.ReadToEnd();
+        StatusLineLimits.Record(input, DateTimeOffset.UtcNow, StatusLineLimits.LimitsFile);
+        var previous = ClaudeSettings.Default.PreviousCommand();
+        if (string.IsNullOrEmpty(previous)) return 0;
+        // Run it the way Claude Code would: Git Bash when installed, otherwise PowerShell.
+        var bash = StatusLineCommand.GitBashPath();
+        var start = bash is not null
+            ? new System.Diagnostics.ProcessStartInfo(bash) { ArgumentList = { "-c", previous } }
+            : new System.Diagnostics.ProcessStartInfo("powershell.exe") { ArgumentList = { "-NoProfile", "-Command", previous } };
+        start.RedirectStandardInput = true;
+        start.RedirectStandardOutput = true;
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(start)!;
+            p.StandardInput.Write(input);
+            p.StandardInput.Close();
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(10_000);
+            using var stdout = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
+            stdout.Write(output);
+            return p.HasExited ? p.ExitCode : 0;
+        }
+        catch { return 0; }
+    }
+
+    /// <summary>--connect / --disconnect: the same as the panel's button, from a terminal.</summary>
+    private static int Connect(bool on)
+    {
+        AttachConsole(-1);
+        try
+        {
+            if (on) ClaudeSettings.Default.Connect(StatusLineCommand.For(Environment.ProcessPath ?? "Clauntrol.exe"));
+            else ClaudeSettings.Default.Disconnect();
+            Console.WriteLine(on ? "Connected: Clauntrol is now Claude Code's status line." : "Disconnected: your previous status line is back.");
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("couldn't update Claude Code's settings.json: " + e.Message);
+            return 1;
+        }
+    }
+
     /// <summary>Prints sessions and limits as text, for checking without the tray.</summary>
     private static int Dump()
     {
@@ -52,7 +107,6 @@ public static class Program
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         var model = new AppModel();
         model.RefreshSessions();
-        model.RefreshLimitsAsync(false).GetAwaiter().GetResult();
         foreach (var r in model.Rows)
         {
             var line = $"[{r.Group}] {r.Title} ({r.Folder})";
@@ -61,11 +115,12 @@ public static class Program
             Console.WriteLine(line);
             foreach (var e in r.Etas) Console.WriteLine($"    eta: {e.Describe(DateTimeOffset.UtcNow)} -- {e.Label}");
         }
-        if (model.Usage.Snapshot is { } s)
+        Console.WriteLine("connected to Claude Code's status line: " + (model.Connected ? "yes" : "no"));
+        if (model.Usage is { } s)
             foreach (var w in s.Windows)
                 Console.WriteLine($"{w.Label}: {Math.Round(w.Percent):0}%  resets in {Format.ResetText(w.ResetsAt, DateTimeOffset.Now)}");
-        if (model.Usage.ProblemText.Length > 0) Console.WriteLine("limits: " + model.Usage.ProblemText);
-        Console.WriteLine("title: " + Format.Title(model.Rows, model.Usage.Snapshot));
+        if (model.Usage is null) Console.WriteLine("limits: none yet; they arrive with a Claude Code status line update");
+        Console.WriteLine("title: " + Format.Title(model.Rows, model.Usage));
         return 0;
     }
 
@@ -78,7 +133,7 @@ public static class Program
         AttachConsole(-1);
         Directory.CreateDirectory(dir);
         var model = new AppModel(demo);
-        if (!demo) { model.RefreshSessions(); model.RefreshLimitsAsync(false).GetAwaiter().GetResult(); }
+        if (!demo) model.RefreshSessions();
         foreach (var dark in new[] { true, false })
         {
             var theme = Theme.FromDark(dark);
@@ -95,7 +150,7 @@ public static class Program
             bmp.Render(frame);
             Save(bmp, Path.Combine(dir, dark ? "flyout-dark.png" : "flyout-light.png"));
         }
-        var pct = model.Usage.Snapshot?.Headline?.Percent;
+        var pct = model.Usage?.Headline?.Percent;
         foreach (var (name, light, p, needs) in new[]
         {
             ("tray-dark-taskbar.png", false, pct, model.NeedsYouCount > 0),
@@ -107,7 +162,7 @@ public static class Program
             using var icon = IconRenderer.Draw(64, p, needs, light);
             icon.Save(Path.Combine(dir, name), System.Drawing.Imaging.ImageFormat.Png);
         }
-        Console.WriteLine($"title: {Format.Title(model.Rows, model.Usage.Snapshot)}");
+        Console.WriteLine($"title: {Format.Title(model.Rows, model.Usage)}");
         Console.WriteLine($"wrote snapshots to {dir}");
         return 0;
     }

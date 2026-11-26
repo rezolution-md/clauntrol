@@ -45,8 +45,8 @@ public static class FlyoutContent
         refresh.Click += (_, _) => model.Refresh();
         DockPanel.SetDock(refresh, Dock.Right);
         footer.Children.Add(refresh);
-        if (model.Usage.Snapshot is { } snap)
-            footer.Children.Add(Text($"Limits updated {Format.Ago(snap.FetchedAt, model.Now)}", 12, theme.Secondary, verticalCenter: true));
+        if (model.Usage is { } snap)
+            footer.Children.Add(Text($"Limits from Claude Code {Format.Ago(snap.FetchedAt, model.Now)}", 12, theme.Secondary, verticalCenter: true));
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
         var footerLine = Divider(theme);
@@ -55,19 +55,31 @@ public static class FlyoutContent
 
         // Limits
         var limits = new StackPanel { Margin = new Thickness(12, 12, 12, 12) };
-        if (model.Usage.Snapshot is { } usage)
+        if (model.Usage is { } usage)
         {
             foreach (var w in usage.Windows) limits.Children.Add(LimitRow(w, model.Now, theme));
             if (usage.Extra is { } extra) limits.Children.Add(LimitRow(extra, model.Now, theme));
         }
-        else if (model.Usage.Problem == Problem.None)
+        else if (model.Connected)
         {
-            limits.Children.Add(Text("Loading limits…", 13, theme.Secondary));
+            limits.Children.Add(Text("Limits appear after your next message in a Claude Code session that shows a status line (a terminal or an editor). Desktop-app sessions don't run one.",
+                12, theme.Secondary, wrap: true));
         }
-        if (model.Usage.ProblemText.Length > 0)
-            limits.Children.Add(Text("⚠ " + model.Usage.ProblemText, 12, theme.Secondary, wrap: true, top: 4));
-        if (model.Usage.SaveWarning)
-            limits.Children.Add(Text("A renewed login isn't saved yet. Keep Clauntrol running; it retries.", 12, Theme.Orange, wrap: true, top: 4));
+        if (!model.Connected)
+        {
+            limits.Children.Add(Text("To show your plan limits, Clauntrol reads what Claude Code passes to its status line. Connecting adds Clauntrol as the status line in Claude Code's settings.json and keeps any status line you already have.",
+                12, theme.Secondary, wrap: true, bottom: 6));
+            var connect = new WpfButton
+            {
+                Content = "Connect to Claude Code", Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = WpfHorizontalAlignment.Left,
+                Background = new SolidColorBrush(theme.Hover), Foreground = new SolidColorBrush(theme.Text), BorderThickness = new Thickness(0),
+                FontSize = 12, Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            connect.Click += (_, _) => model.ConnectToClaudeCode();
+            limits.Children.Add(connect);
+        }
+        if (model.ConnectProblem.Length > 0)
+            limits.Children.Add(Text("⚠ " + model.ConnectProblem, 12, theme.Secondary, wrap: true, top: 4));
         DockPanel.SetDock(limits, Dock.Top);
         root.Children.Add(limits);
         var limitsLine = Divider(theme);
@@ -330,16 +342,19 @@ public static class FlyoutContent
         var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Top };
         var login = new MenuItem { Header = "Launch at login", IsCheckable = true, IsChecked = model.LaunchAtLogin };
         login.Click += (_, _) => model.LaunchAtLogin = login.IsChecked;
-        var renew = new MenuItem
-        {
-            Header = "Renew login automatically", IsCheckable = true, IsChecked = model.Settings.RenewLogin,
-            ToolTip = "When your Claude Code login expires, renew it and save it back. This replaces the login the claude command uses.",
-        };
-        renew.Click += (_, _) => model.SetRenewLogin(renew.IsChecked);
         var quit = new MenuItem { Header = "Quit Clauntrol" };
         quit.Click += (_, _) => System.Windows.Application.Current.Shutdown();
         menu.Items.Add(login);
-        menu.Items.Add(renew);
+        if (model.Connected)
+        {
+            var disconnect = new MenuItem
+            {
+                Header = "Disconnect from Claude Code",
+                ToolTip = "Removes Clauntrol from Claude Code's status line and puts back the one you had before.",
+            };
+            disconnect.Click += (_, _) => model.DisconnectFromClaudeCode();
+            menu.Items.Add(disconnect);
+        }
         menu.Items.Add(new Separator());
         menu.Items.Add(quit);
         menu.IsOpen = true;

@@ -14,7 +14,11 @@ namespace Clauntrol;
 public sealed class AppModel
 {
     public IReadOnlyList<SessionRow> Rows { get; private set; } = [];
-    public UsageState Usage { get; private set; } = new();
+    /// <summary>The limits Claude Code last handed to its status line, which Clauntrol saved.</summary>
+    public UsageSnapshot? Usage { get; private set; }
+    /// <summary>Whether Clauntrol is Claude Code's status line command, which is how it gets limits.</summary>
+    public bool Connected { get; private set; }
+    public string ConnectProblem { get; private set; } = "";
     public Settings Settings { get; private set; } = Settings.Load(Paths.SettingsFile);
     public string Notice { get; private set; } = "";
     public bool ShowIdle { get; set; }
@@ -29,32 +33,26 @@ public sealed class AppModel
     private readonly WindowsJobs jobs = new();
     private List<SessionRow> demoRows = [];
     private Dictionary<string, Snooze> demoSnoozes = new();
-    private DispatcherTimer? sessionTimer, limitsTimer;
-    private bool refreshingLimits;
+    private DispatcherTimer? sessionTimer;
 
     public AppModel(bool demo = false)
     {
         this.demo = demo;
         if (demo) { LoadDemo(); return; }
-        Usage = UsageCache.Load(Paths.State);
     }
 
     public void Start()
     {
         if (demo) return;
         RefreshSessions();
-        _ = RefreshLimitsAsync(false);
+        // Sessions and limits are both small local files, so they refresh together.
         sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         sessionTimer.Tick += (_, _) =>
         {
             RefreshSessions();
-            Usage = UsageCache.Load(Paths.State); // another copy may have fetched newer numbers
             Changed?.Invoke();
         };
         sessionTimer.Start();
-        limitsTimer = new DispatcherTimer { Interval = Pacer.Interval };
-        limitsTimer.Tick += (_, _) => _ = RefreshLimitsAsync(false);
-        limitsTimer.Start();
     }
 
     public int NeedsYouCount => Format.Counts(Rows).NeedsYou;
@@ -81,24 +79,29 @@ public sealed class AppModel
         IReadOnlyList<SessionRow> loaded;
         try { loaded = reader.Load(); } catch { loaded = []; }
         Rows = snoozes.Apply(loaded, Now);
+        Usage = StatusLineLimits.Read(StatusLineLimits.LimitsFile, Now);
+        Connected = ClaudeSettings.Default.IsConnected();
     }
 
-    public async Task RefreshLimitsAsync(bool manual)
+    /// <summary>Makes Clauntrol Claude Code's status line command, so it receives the limits.</summary>
+    public void ConnectToClaudeCode()
     {
-        if (demo || refreshingLimits) return;
-        refreshingLimits = true;
         try
         {
-            var client = new UsageClient
-            {
-                Store = new FileCredentialStore(System.IO.Path.Combine(Paths.ClaudeConfig, ".credentials.json")),
-                Http = new RealHttp(),
-                AllowRenewal = Settings.RenewLogin,
-            };
-            Usage = await Task.Run(() => UsageCache.RefreshAsync(Paths.State, client, manual));
+            ClaudeSettings.Default.Connect(StatusLineCommand.For(Environment.ProcessPath ?? "Clauntrol.exe"));
+            ConnectProblem = "";
+            SetNotice("Connected. Limits appear after your next message in a Claude Code session that shows a status line.");
         }
-        catch { /* keep the last numbers */ }
-        finally { refreshingLimits = false; }
+        catch (Exception e) { ConnectProblem = "Couldn't update Claude Code's settings.json: " + e.Message; }
+        RefreshSessions();
+        Changed?.Invoke();
+    }
+
+    public void DisconnectFromClaudeCode()
+    {
+        try { ClaudeSettings.Default.Disconnect(); ConnectProblem = ""; }
+        catch (Exception e) { ConnectProblem = "Couldn't update Claude Code's settings.json: " + e.Message; }
+        RefreshSessions();
         Changed?.Invoke();
     }
 
@@ -106,7 +109,6 @@ public sealed class AppModel
     {
         RefreshSessions();
         Changed?.Invoke();
-        _ = RefreshLimitsAsync(true);
     }
 
     public void Snooze(SessionRow row, int hours)
@@ -163,14 +165,6 @@ public sealed class AppModel
         timer.Start();
     }
 
-    public void SetRenewLogin(bool on)
-    {
-        Settings.RenewLogin = on;
-        Settings.Save(Paths.SettingsFile);
-        Changed?.Invoke();
-        if (on) _ = RefreshLimitsAsync(true);
-    }
-
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     public bool LaunchAtLogin
@@ -194,15 +188,12 @@ public sealed class AppModel
     {
         var t = DateTimeOffset.Now;
         DateTimeOffset Ago(double minutes) => t.AddMinutes(-minutes);
-        Usage = new UsageState
-        {
-            Snapshot = new UsageSnapshot(
+        Usage = new UsageSnapshot(
             [
                 new LimitWindow("five_hour", "5-hour", 64, t.AddMinutes(102)),
                 new LimitWindow("seven_day", "Weekly", 41, t.AddDays(3).AddHours(5)),
-                new LimitWindow("seven_day_opus", "Weekly · Opus", 18, t.AddDays(3).AddHours(5)),
-            ], null, t),
-        };
+            ], null, t);
+        Connected = true;
         demoRows =
         [
             new() { Id = "d1", Title = "Refactor payment webhooks", Folder = "shop-api", Group = Group.Working, LastActivity = t,

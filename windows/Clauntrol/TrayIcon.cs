@@ -50,11 +50,11 @@ public sealed class TrayIcon : IDisposable
     private void Update()
     {
         var size = Forms.SystemInformation.SmallIconSize.Width;
-        using var bmp = IconRenderer.Draw(size, model.Usage.Snapshot?.Headline?.Percent, model.NeedsYouCount > 0, Theme.TaskbarIsLight);
+        using var bmp = IconRenderer.Draw(size, model.Usage?.Headline?.Percent, model.NeedsYouCount > 0, Theme.TaskbarIsLight);
         var previous = iconHandle;
         icon.Icon = IconRenderer.ToIcon(bmp, out iconHandle);
         if (previous != IntPtr.Zero) IconRenderer.DestroyIcon(previous);
-        var tip = "Clauntrol  " + Format.Title(model.Rows, model.Usage.Snapshot);
+        var tip = "Clauntrol  " + Format.Title(model.Rows, model.Usage);
         icon.Text = tip.Length > 127 ? tip[..127] : tip;
     }
 

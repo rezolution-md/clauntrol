@@ -150,8 +150,8 @@ final class AppModel: ObservableObject {
         usage = UsageSnapshot(windows: [
             LimitWindow(id: "five_hour", label: "5-hour", percent: 64, resetsAt: t.addingTimeInterval(102 * 60)),
             LimitWindow(id: "seven_day", label: "Weekly", percent: 41, resetsAt: t.addingTimeInterval(3 * 86400 + 5 * 3600)),
-            LimitWindow(id: "seven_day_opus", label: "Weekly · Opus", percent: 18, resetsAt: t.addingTimeInterval(3 * 86400 + 5 * 3600)),
         ], extraUsage: nil, fetchedAt: t)
+        connected = true
         readRows = [
             SessionRow(id: "demo1", title: "Refactor payment webhooks", folder: "shop-api", group: .working, detail: "", lastActivity: t,
                        etas: [ETAEstimate(label: "Running the test suite", state: .finishesAt(t.addingTimeInterval(130)), fraction: 0.7)]),

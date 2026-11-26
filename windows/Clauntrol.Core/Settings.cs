@@ -51,8 +51,6 @@ public sealed class Settings
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    /// <summary>Let Clauntrol renew an expired Claude Code login and save it back.</summary>
-    public bool RenewLogin { get; set; }
     /// <summary>Where the desktop app keeps its session files, if not the usual place.</summary>
     public string? DesktopSessionsDir { get; set; }
 

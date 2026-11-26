@@ -20,7 +20,7 @@ with the waiting count in Claude's orange. The ring turns orange from 80 % and r
 
 | Section | What's in it |
 |---|---|
-| Limits | Every limit on your plan's usage card (5-hour, weekly, per-model weekly), with time until reset |
+| Limits | Your plan's 5-hour and weekly limits, with time until reset (see [Plan limits](#plan-limits)) |
 | Working now | Sessions in the middle of a turn |
 | Running in background | Sessions between turns that left a shell command running |
 | Needs you | Sessions whose last turn ended with a question for you, with the question |
@@ -41,8 +41,8 @@ waiting. The bell button wakes it straight away.
 ## Requirements (macOS)
 
 - macOS 14 or later.
-- Claude Code, logged in with a Claude subscription (`claude` in a terminal). The limits
-  come from that login.
+- Claude Code with a Claude subscription. For the limits, Clauntrol needs to be connected to
+  Claude Code's status line (one click, see [Plan limits](#plan-limits)).
 - The Claude desktop app, for the session details (titles, questions, "not seen"). Sessions
   started only from a terminal are still listed, with less detail.
 - Xcode or the Xcode Command Line Tools (`xcode-select --install`) to build it.
@@ -138,13 +138,13 @@ Waybar module (in `~/.config/waybar/config`, then add `"custom/clauntrol"` to a 
 ```
 
 The waiting count in `text` is coloured Claude's orange with Pango markup, which Waybar
-shows unless the module has `"escape": true`. The output's `class` is `normal`, `warn` or `critical` by the 5-hour limit, plus `needs-you`,
-`stale` (numbers older than 15 minutes) or `error` (no numbers at all), for styling.
+shows unless the module has `"escape": true`. The output's `class` is `normal`, `warn` or
+`critical` by the 5-hour limit, plus `needs-you`, `stale` (numbers older than 15 minutes) or
+`error` (no numbers yet), for styling.
 
 Polybar: a `custom/script` module with `exec = clauntrol status --line` and `interval = 10`.
 
-Bars can run it as often as they like: every Clauntrol process shares one cache
-(`~/.cache/clauntrol/`), so the usage service is asked at most once a minute in total.
+Bars can run it as often as they like: it only reads local files and never contacts anything.
 
 ### Settings
 
@@ -152,14 +152,16 @@ Bars can run it as often as they like: every Clauntrol process shares one cache
 clauntrol config
 ```
 
+To show plan limits, connect Clauntrol to Claude Code's status line (also in the tray menu;
+see [Plan limits](#plan-limits)):
+
 ```bash
-clauntrol config renew on
+clauntrol connect
 ```
 
-Renewal works as on macOS (see below) and is also a checkbox in the tray menu. Clauntrol
-reads the login from `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR`). If the desktop
-app keeps its sessions somewhere other than `~/.config/Claude/claude-code-sessions`, set
-`desktopSessionsDir` in `~/.config/clauntrol/config.json`.
+`clauntrol disconnect` undoes it. If the desktop app keeps its sessions somewhere other than
+`~/.config/Claude/claude-code-sessions`, set `desktopSessionsDir` in
+`~/.config/clauntrol/config.json`.
 
 ### What has and hasn't been tested on Linux
 
@@ -180,7 +182,7 @@ Reports welcome.
 
 A tray icon (the same ring, with a Claude-orange dot when a session needs you) that opens a
 panel like the macOS one when you click it: limits, sessions in the same groups, ETA
-countdowns, snooze and wake buttons, and a `…` menu with **Launch at login** and **Renew login automatically**.
+countdowns, snooze and wake buttons, and a `…` menu with **Launch at login**.
 Right-click the icon for Open, Refresh and Quit. Windows 10 and 11; the panel's translucent
 background needs Windows 11.
 
@@ -207,10 +209,11 @@ The download isn't signed, so the first time Windows shows **"Windows protected 
 click **More info**, then **Run anyway**. You can check the file against `SHA256SUMS` in the
 release (`Get-FileHash Clauntrol.exe`).
 
-Clauntrol reads the login from `%USERPROFILE%\.claude\.credentials.json` (or
-`%CLAUDE_CONFIG_DIR%`) and keeps its own state in `%LOCALAPPDATA%\Clauntrol` and settings in
-`%APPDATA%\Clauntrol\settings.json`. If the desktop app keeps its sessions somewhere unusual,
-set `"desktopSessionsDir"` there.
+For plan limits, click **Connect to Claude Code** in the panel (see [Plan limits](#plan-limits)).
+Keep `Clauntrol.exe` where it is afterwards, since Claude Code runs it from that path; if you
+move it, connect again. Clauntrol keeps its own state in `%LOCALAPPDATA%\Clauntrol` and
+settings in `%APPDATA%\Clauntrol\settings.json`. If the desktop app keeps its sessions
+somewhere unusual, set `"desktopSessionsDir"` there.
 
 ### What has and hasn't been tested on Windows
 
@@ -249,39 +252,49 @@ On Windows, copy the `claude-skill\eta` folder into `%USERPROFILE%\.claude\skill
 skill needs Python 3. Claude then uses it on its own when it starts long background work,
 or when you ask for an ETA (`/eta`). Estimates are kept in `~/.claude/eta/<session>.json`.
 
+## Plan limits
+
+Clauntrol gets your plan limits from Claude Code itself, through its documented
+[status line](https://code.claude.com/docs/en/statusline): Claude Code passes the 5-hour and
+weekly limits to the status line command, with their reset times. Clauntrol never reads or
+uses your Claude login.
+
+**Connect to Claude Code** (a button on Mac and Windows, `clauntrol connect` or the tray menu on
+Linux) makes Clauntrol that command in `~/.claude/settings.json`. If you already had a status
+line, Clauntrol keeps it and runs it, so it looks the same as before. A copy of your settings
+from before is saved as `settings.json.before-clauntrol`. **Disconnect** puts your previous
+status line back.
+
+Each time Claude Code updates its status line (after each reply, among others), Clauntrol saves
+the numbers to `~/.claude/clauntrol/limits.json` and the app shows them with their age.
+
+What to know:
+
+- **Numbers update when you use Claude Code in a terminal or an editor that shows a status
+  line.** Sessions in the Claude desktop app don't run a status line, so if you only use the
+  desktop app the numbers are from your last terminal or editor session. A limit stops
+  showing once its reset time has passed.
+- **Only the 5-hour and weekly limits** are passed to the status line, not per-model ones.
+- Limits are there for claude.ai Pro, Max and Ultra subscriptions, after a session's first
+  reply.
+
 ## How it works and what it touches
 
-Everything happens on your Mac, apart from one request to Anthropic.
+Everything happens on your computer. Clauntrol sends nothing anywhere and has no analytics.
 
-- **Sessions** are read every 5 seconds from local files: `~/.claude/sessions/` (which
-  Claude Code sessions are alive and busy) and
-  `~/Library/Application Support/Claude/claude-code-sessions/` (the desktop app's titles and
-  end-of-turn summaries). Background commands are spotted from the process list.
-- **Limits** come from `https://api.anthropic.com/api/oauth/usage`, the endpoint behind
-  Claude Code's usage display, using the login Claude Code keeps in your Keychain
-  (`Claude Code-credentials`; on Linux, `~/.claude/.credentials.json`). The app asks at most once a minute, normally every
-  5 minutes, and backs off for 5 to 30 minutes when told it is asking too often. The last
-  numbers are kept on screen in the meantime.
-- Nothing else is sent anywhere. There is no analytics.
-
-The first time it reads the Keychain, macOS may ask you to allow access.
-
-### Login renewal (off by default)
-
-Claude Code's login expires every few hours and is renewed whenever you use `claude`. If you
-only use the desktop app, it can stay expired, and Clauntrol will then say so instead of
-showing limits.
-
-Turning on **Renew login automatically** in the `…` menu lets Clauntrol renew it itself,
-the same way `claude` does, and save it back to the Keychain. The new login replaces the one
-`claude` uses. Clauntrol checks the save, keeps retrying it if it fails, and warns you. But
-if it were quit before a failed save succeeded, `claude` would ask you to log in again.
+- **Sessions** are read every 5 seconds from local files: Claude Code's
+  `~/.claude/sessions/` (which sessions are alive and busy), the desktop app's own session
+  files (titles and end-of-turn summaries) and session transcripts. Background commands are
+  spotted from the process list.
+- **Limits** come from `~/.claude/clauntrol/limits.json`, written by Clauntrol when Claude Code
+  runs it as the status line.
+- **ETA countdowns** come from `~/.claude/eta/`, written by the `eta` skill.
 
 ### Things that can break
 
-The usage endpoint and the desktop app's session files are undocumented and can change with
-any Claude update. If the limits stop loading, the session list keeps working, and the
-other way round.
+The session files and the desktop app's files are undocumented and can change with any
+Claude update. If that happens the session list needs a Clauntrol update; the limits come
+from a documented feature and are less likely to break.
 
 ## Command-line checks (macOS)
 
@@ -294,8 +307,6 @@ prints your sessions and limits as text. Also available:
 - `--snapshot <path>` writes the popover and menu bar item as PNG files (add `--demo` to
   use made-up data).
 - `--selfcheck <file.png>` runs the real app, opens its own popover and saves it.
-
-Each of these, except `--demo`, asks for the limits once.
 
 ## Known gaps
 
