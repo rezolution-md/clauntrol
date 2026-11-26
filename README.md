@@ -196,8 +196,8 @@ Sessions inside WSL live in Linux; use the Linux build there.
 
 Download `Clauntrol-windows-x64.zip` (or `-arm64` for ARM PCs) from the
 [latest release](https://github.com/rezolution-md/clauntrol/releases/latest), unzip it, and
-run `Clauntrol.exe`. It is one file with nothing else to install (about 70 MB, because it
-carries its own .NET).
+run `Clauntrol.exe`. It is one file with nothing else to install: a 70 MB download, about
+175 MB unzipped, because it carries its own .NET.
 
 The download isn't signed, so the first time Windows shows **"Windows protected your PC"**:
 click **More info**, then **Run anyway**. You can check the file against `SHA256SUMS` in the
