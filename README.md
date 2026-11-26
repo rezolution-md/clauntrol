@@ -307,6 +307,7 @@ prints your sessions and limits as text. Also available:
 - `--snapshot <path>` writes the popover and menu bar item as PNG files (add `--demo` to
   use made-up data).
 - `--selfcheck <file.png>` runs the real app, opens its own popover and saves it.
+- `--connect` / `--disconnect` do the same as the Connect and Disconnect buttons.
 
 ## Known gaps
 

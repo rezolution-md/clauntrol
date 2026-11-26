@@ -28,6 +28,25 @@ if arguments.contains("--statusline") {
     exit(0)
 }
 
+if arguments.contains("--connect") || arguments.contains("--disconnect") {
+    // The same as the popover's Connect / Disconnect, from a terminal.
+    let settings = ClaudeSettings()
+    do {
+        if arguments.contains("--connect") {
+            try settings.connect(executable: Bundle.main.executablePath ?? CommandLine.arguments[0])
+            print("Connected: Clauntrol is now Claude Code's status line (\(settings.settingsFile.path)).")
+            if let previous = settings.previousCommand() { print("Your previous status line (\(previous)) still shows; Clauntrol runs it.") }
+        } else {
+            try settings.disconnect()
+            print("Disconnected: your previous status line is back.")
+        }
+        exit(0)
+    } catch {
+        print("couldn't update Claude Code's settings.json: \(error)")
+        exit(1)
+    }
+}
+
 if arguments.contains("--dump") {
     let reader = SessionReader(liveDir: Paths.live, desktopDir: Paths.desktop, etaDir: ETAReader.directory)
     let saved = UserDefaults.standard.data(forKey: "snoozes")
