@@ -15,7 +15,7 @@ var (
 	colNormal   = color.NRGBA{0xe8, 0xe8, 0xe8, 0xff} // light: most Linux panels are dark
 	colWarn     = color.NRGBA{0xff, 0x9f, 0x0a, 0xff}
 	colCritical = color.NRGBA{0xff, 0x45, 0x3a, 0xff}
-	colDot      = color.NRGBA{0xff, 0x9f, 0x0a, 0xff}
+	colDot      = color.NRGBA{0xd9, 0x77, 0x57, 0xff} // Claude's orange
 )
 
 // RingColor is the colour of the filled part of the ring for a percentage.

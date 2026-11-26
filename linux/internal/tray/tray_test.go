@@ -137,7 +137,7 @@ func TestIconColoursAndDot(t *testing.T) {
 	// The dot sits in the top-right corner, outside the ring.
 	_, _, _, plain := decode(Icon(size, pct(10), false)).At(size-5, 5)
 	r, g, _, dot := decode(Icon(size, pct(10), true)).At(size-5, 5)
-	if plain>>8 != 0 || dot>>8 < 200 || r>>8 != 0xff || g>>8 != 0x9f {
+	if plain>>8 != 0 || dot>>8 < 200 || r>>8 != 0xd9 || g>>8 != 0x77 {
 		t.Errorf("dot: plain a=%x, dot a=%x r=%x g=%x", plain>>8, dot>>8, r>>8, g>>8)
 	}
 	// No numbers yet: an empty ring.

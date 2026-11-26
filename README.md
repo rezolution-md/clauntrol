@@ -13,8 +13,8 @@ command ([Linux](#linux)).
 ## What it shows
 
 **In the menu bar:** a ring for your 5-hour limit and a short summary such as
-`64% ▶2 ?2`: 64 % of the 5-hour limit used, 2 sessions running something, 2 waiting on you.
-The ring turns orange from 80 % and red from 95 %.
+`64% ▶2 ?2`: 64 % of the 5-hour limit used, 2 sessions running something, 2 waiting on you,
+with the waiting count in Claude's orange. The ring turns orange from 80 % and red from 95 %.
 
 **When you click it:**
 
@@ -133,7 +133,8 @@ Waybar module (in `~/.config/waybar/config`, then add `"custom/clauntrol"` to a 
 }
 ```
 
-The output's `class` is `normal`, `warn` or `critical` by the 5-hour limit, plus `needs-you`,
+The waiting count in `text` is coloured Claude's orange with Pango markup, which Waybar
+shows unless the module has `"escape": true`. The output's `class` is `normal`, `warn` or `critical` by the 5-hour limit, plus `needs-you`,
 `stale` (numbers older than 15 minutes) or `error` (no numbers at all), for styling.
 
 Polybar: a `custom/script` module with `exec = clauntrol status --line` and `interval = 10`.

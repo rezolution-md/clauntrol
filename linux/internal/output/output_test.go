@@ -62,7 +62,7 @@ func TestWaybar(t *testing.T) {
 	if err := json.Unmarshal(Waybar(rows, state(64, 0), nil, now), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out["text"] != "64% ▶3 ?2" || out["percentage"] != 64.0 || !strings.Contains(out["tooltip"].(string), "Remove the retry?") {
+	if out["text"] != "64% ▶3 <span color='#D97757'>?2</span>" || out["percentage"] != 64.0 || !strings.Contains(out["tooltip"].(string), "Remove the retry?") {
 		t.Errorf("got %v", out)
 	}
 	var none map[string]any

@@ -144,7 +144,7 @@ func Waybar(rows []sessions.Row, st usage.State, sessionsErr error, now time.Tim
 		Tooltip    string   `json:"tooltip"`
 		Class      []string `json:"class"`
 		Percentage int      `json:"percentage"`
-	}{Text: Title(rows, st), Tooltip: strings.TrimSpace(Text(rows, st, sessionsErr, now))}
+	}{Text: markupTitle(rows, st), Tooltip: strings.TrimSpace(Text(rows, st, sessionsErr, now))}
 	out.Class = Classes(rows, st, now)
 	if st.Snapshot != nil {
 		if h := st.Snapshot.Headline(); h != nil {
@@ -153,6 +153,20 @@ func Waybar(rows []sessions.Row, st usage.State, sessionsErr error, now time.Tim
 	}
 	b, _ := json.Marshal(out)
 	return b
+}
+
+// ClaudeOrange is the colour of the waiting count.
+const ClaudeOrange = "#D97757"
+
+// markupTitle is Title with the waiting count in Claude's orange, as Pango markup, which
+// Waybar renders in a custom module's text (unless "escape" is turned on).
+func markupTitle(rows []sessions.Row, st usage.State) string {
+	t := Title(rows, st)
+	if _, needs := Counts(rows); needs > 0 {
+		count := fmt.Sprintf("?%d", needs)
+		t = strings.TrimSuffix(t, count) + fmt.Sprintf("<span color='%s'>%s</span>", ClaudeOrange, count)
+	}
+	return t
 }
 
 // Classes are the CSS classes for bars: normal|warn|critical by the 5-hour limit, plus

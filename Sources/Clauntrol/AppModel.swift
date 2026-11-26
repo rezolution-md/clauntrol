@@ -63,12 +63,17 @@ final class AppModel: ObservableObject {
 
     var runningCount: Int { rows.filter { $0.group == .working || $0.backgroundJobs > 0 }.count }
 
-    /// "83% ▶4 ?5": limit used, sessions running something, sessions waiting on you.
-    var menuTitle: String {
+    /// "83% ▶4": limit used and sessions running something. The waiting count is drawn
+    /// separately, in Claude's orange.
+    var menuBaseTitle: String {
         var parts = [usage?.headline.map { "\(Int($0.percent.rounded()))%" } ?? "–"]
         if runningCount > 0 { parts.append("▶\(runningCount)") }
-        if needsYouCount > 0 { parts.append("?\(needsYouCount)") }
         return parts.joined(separator: " ")
+    }
+
+    /// "83% ▶4 ?5": the whole summary as plain text.
+    var menuTitle: String {
+        needsYouCount > 0 ? "\(menuBaseTitle) ?\(needsYouCount)" : menuBaseTitle
     }
 
     func refreshSessions() {

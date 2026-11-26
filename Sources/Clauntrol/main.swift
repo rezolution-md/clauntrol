@@ -75,8 +75,8 @@ if let index = arguments.firstIndex(of: "--snapshot"), arguments.count > index +
     png(NSHostingView(rootView: PopoverView(model: model, showIdle: true, showSnoozed: true)
         .background(Color(nsColor: .windowBackgroundColor))), to: base + "-popover.png")
     let label = HStack(spacing: 4) {
-        Image(nsImage: Gauge.image(percent: model.usage?.headline?.percent))
-        Text(model.menuTitle).font(.system(size: 13))
+        Image(nsImage: StatusImage.make(percent: model.usage?.headline?.percent,
+                                        text: model.menuBaseTitle, needsYou: model.needsYouCount))
     }.padding(6).background(Color(nsColor: .windowBackgroundColor))
     png(NSHostingView(rootView: label), to: base + "-menubar.png")
     print("menu bar title:", model.menuTitle)
@@ -88,6 +88,10 @@ if let index = arguments.firstIndex(of: "--selfcheck"), arguments.count > index 
     let path = arguments[index + 1]
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
         let button = NSApp.windows.compactMap { $0.contentView?.firstDescendant(NSStatusBarButton.self) }.first
+        // Where the menu bar item is on screen (top-left origin), for a screenshot of it.
+        if let frame = button?.window?.frame, let screen = NSScreen.screens.first {
+            print("menu bar item:", Int(frame.minX), Int(screen.frame.maxY - frame.maxY), Int(frame.width), Int(frame.height))
+        }
         button?.performClick(nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             let popover = NSApp.windows.filter { $0.isVisible && $0.frame.height > 60 }.max { $0.frame.height < $1.frame.height }
