@@ -1,0 +1,91 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  pull_request:
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Unit tests
+        run: dotnet test Clauntrol.Core.Tests
+
+      - name: Build the app
+        run: dotnet publish Clauntrol -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o out
+
+      - name: Render the panel and icons with made-up data
+        run: |
+          ./out/Clauntrol.exe --snapshot shots --demo | Out-Host
+          if (-not (Test-Path shots/flyout-dark.png)) { throw "no snapshot written" }
+
+      - name: Read a Windows profile laid out like Claude Code's
+        run: |
+          $claude = Join-Path $env:USERPROFILE ".claude"
+          New-Item -ItemType Directory -Force "$claude/sessions", "$claude/projects/C--work", "$claude/shell-snapshots" | Out-Null
+          # A terminal session (this shell is its live process) whose last message asks something.
+          @{ pid = $PID; sessionId = "11111111-aaaa"; cwd = "C:\work"; name = "terminal session"; status = "idle"; entrypoint = "cli"; updatedAt = 1795700000000 } |
+            ConvertTo-Json | Set-Content "$claude/sessions/$PID.json"
+          @(
+            '{"type":"user","message":{"content":"fix the build"}}',
+            '{"type":"assistant","timestamp":"2026-11-26T15:00:00Z","message":{"content":[{"type":"text","text":"Found it. Should I also update the lockfile?"}]}}'
+          ) | Set-Content "$claude/projects/C--work/11111111-aaaa.jsonl"
+          # A command started the way Claude Code starts one, as a child of this shell.
+          $job = Start-Process cmd -ArgumentList '/c ping -n 60 127.0.0.1 >nul & rem C:\x\.claude\shell-snapshots\snap.sh' -PassThru -WindowStyle Hidden
+          # A desktop-app session waiting on the user.
+          $desk = Join-Path $env:APPDATA "Claude/claude-code-sessions/acct/org"
+          New-Item -ItemType Directory -Force $desk | Out-Null
+          $host2 = Start-Process ping -ArgumentList '-n 60 127.0.0.1' -PassThru -WindowStyle Hidden
+          @{ pid = $host2.Id; sessionId = "22222222-bbbb"; cwd = "C:\site"; status = "idle"; entrypoint = "claude-desktop"; hostSessionId = "local_desk1" } |
+            ConvertTo-Json | Set-Content "$claude/sessions/$($host2.Id).json"
+          @{ sessionId = "local_desk1"; title = "Desktop session"; cwd = "C:\site"; isArchived = $false; lastFocusedAt = 2000; lastTurnEdgeAt = 1000;
+             postTurnSummary = @{ status_category = "blocked"; needs_action = "Deploy to staging now?" } } |
+            ConvertTo-Json | Set-Content "$desk/local_desk1.json"
+
+          $out = ./out/Clauntrol.exe --dump | Out-String
+          Write-Host $out
+          $job | Stop-Process -ErrorAction SilentlyContinue
+          $host2 | Stop-Process -ErrorAction SilentlyContinue
+          foreach ($want in @(
+            "[NeedsYou] terminal session (work) +1 job -- Should I also update the lockfile?",
+            "[NeedsYou] Desktop session (site) -- Deploy to staging now?",
+            "limits: No Claude Code login found")) {
+            if (-not $out.Contains($want)) { throw "missing in --dump output: $want" }
+          }
+          if ($out -notmatch "title: .* \?2") { throw "title should count 2 waiting sessions" }
+
+      - name: Run the tray app
+        run: |
+          $app = Start-Process ./out/Clauntrol.exe -PassThru
+          Start-Sleep 6
+          if ($app.HasExited) { throw "Clauntrol exited with code $($app.ExitCode)" }
+          # A second copy hands over to the first and exits.
+          $second = Start-Process ./out/Clauntrol.exe -PassThru
+          if (-not $second.WaitForExit(10000)) { throw "second copy did not exit" }
+          Start-Sleep 2
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $img.Save("$PWD/shots/desktop-with-panel.png")
+          if ($app.HasExited) { throw "Clauntrol exited after the second copy" }
+          $app | Stop-Process
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: windows/shots/
