@@ -13,6 +13,12 @@ namespace Clauntrol;
 /// </summary>
 public static class StatusLineCommand
 {
+    /// <summary>
+    /// Arguments after the path. "--clauntrol" is ignored by the app; it lets Clauntrol recognise
+    /// its own entry in settings.json even when the path is in short form (CLAUNT~1.EXE).
+    /// </summary>
+    private const string Args = "--statusline --clauntrol";
+
     public static string For(string exePath)
     {
         var path = Path.GetFullPath(exePath);
@@ -23,9 +29,9 @@ public static class StatusLineCommand
                 path = buffer.ToString();
         }
         path = path.Replace('\\', '/');
-        if (!path.Contains(' ')) return path + " --statusline";
+        if (!path.Contains(' ')) return path + " " + Args;
         // Short names are off on this drive: quote for whichever shell Claude Code will use.
-        return GitBashPath() is not null ? $"\"{path}\" --statusline" : $"& '{path}' --statusline";
+        return GitBashPath() is not null ? $"\"{path}\" {Args}" : $"& '{path}' {Args}";
     }
 
     /// <summary>Git Bash, as Claude Code finds it: CLAUDE_CODE_GIT_BASH_PATH, or Git for Windows.</summary>

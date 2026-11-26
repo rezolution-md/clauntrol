@@ -81,4 +81,14 @@ public class StatusLineTests
         Assert.Throws<InvalidDataException>(() => s.Connect("C:/x/Clauntrol.exe --statusline"));
         Assert.Equal("{ broken", File.ReadAllText(s.SettingsFile));
     }
+
+    [Fact]
+    public void RecognisesItsOwnEntryInShortPathForm()
+    {
+        var dir = TempDir();
+        var s = new ClaudeSettings(Path.Combine(dir, "settings.json"), Path.Combine(dir, "prev.json"));
+        s.Connect("C:/PROGRA~1/CLAUNT~1/CLAUNT~1.EXE --statusline --clauntrol");
+        Assert.True(s.IsConnected());
+        Assert.False(ClaudeSettings.IsOurs("C:/PROGRA~1/OTHER~1/OTHER.EXE --statusline"));
+    }
 }
