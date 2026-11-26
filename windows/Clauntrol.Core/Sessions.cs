@@ -36,6 +36,8 @@ public sealed record SessionRow
     public DateTimeOffset? LastActivity { get; init; }
     public int BackgroundJobs { get; init; }
     public DateTimeOffset? SnoozedUntil { get; init; }
+    /// <summary>Finish estimates recorded with the eta skill.</summary>
+    public IReadOnlyList<EtaEstimate> Etas { get; init; } = [];
 
     public string ShortId
     {
@@ -60,6 +62,8 @@ public sealed class SessionReader
     public Func<int, bool> IsAlive { get; init; } = DefaultIsAlive;
     /// <summary>Shell commands started by Claude Code, counted per parent process id.</summary>
     public Func<IReadOnlyDictionary<int, int>> Jobs { get; init; } = () => new Dictionary<int, int>();
+    /// <summary>Where the eta skill records estimates; empty to skip.</summary>
+    public string EtaDir { get; init; } = "";
 
     private Dictionary<string, string> desktopPaths = new();
 
@@ -93,7 +97,10 @@ public sealed class SessionReader
             if (desktop?["isArchived"] is JsonValue a && a.TryGetValue<bool>(out var archived) && archived) continue;
             var id = FirstNonEmpty(hostId, Str(live["sessionId"]), Path.GetFileName(file));
             if (!seen.Add(id)) continue;
-            rows.Add(MakeRow(id, live, desktop, jobs.TryGetValue(pid, out var j) ? j : 0));
+            var row = MakeRow(id, live, desktop, jobs.TryGetValue(pid, out var j) ? j : 0);
+            var now = DateTimeOffset.UtcNow;
+            var etas = Eta.Tasks(EtaDir, row.SessionId, now).Select(t => Eta.Estimate(t, now, IsAlive)).ToList();
+            rows.Add(etas.Count > 0 ? row with { Etas = etas } : row);
         }
         return Sort(rows);
     }

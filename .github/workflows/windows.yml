@@ -3,9 +3,9 @@ name: Windows
 on:
   push:
     branches: [main]
-    paths: ["windows/**", ".github/workflows/windows.yml"]
+    paths: ["windows/**", "claude-skill/**", ".github/workflows/windows.yml"]
   pull_request:
-    paths: ["windows/**", ".github/workflows/windows.yml"]
+    paths: ["windows/**", "claude-skill/**", ".github/workflows/windows.yml"]
   workflow_call:
 
 jobs:
@@ -43,6 +43,11 @@ jobs:
             '{"type":"user","message":{"content":"fix the build"}}',
             '{"type":"assistant","timestamp":"2026-11-26T15:00:00Z","message":{"content":[{"type":"text","text":"Found it. Should I also update the lockfile?"}]}}'
           ) | Set-Content "$claude/projects/C--work/11111111-aaaa.jsonl"
+          # An estimate recorded with the eta skill for that session.
+          New-Item -ItemType Directory -Force "$claude/eta" | Out-Null
+          $soon = [DateTimeOffset]::UtcNow.AddMinutes(4).ToUnixTimeMilliseconds()
+          @{ version = 1; updatedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); tasks = @(@{ label = "Run the tests"; etaAt = $soon }) } |
+            ConvertTo-Json -Depth 5 | Set-Content "$claude/eta/11111111-aaaa.json"
           # A command started the way Claude Code starts one, as a child of this shell.
           $job = Start-Process cmd -ArgumentList '/c ping -n 60 127.0.0.1 >nul & rem C:\x\.claude\shell-snapshots\snap.sh' -PassThru -WindowStyle Hidden
           # A desktop-app session waiting on the user.
@@ -62,10 +67,26 @@ jobs:
           foreach ($want in @(
             "[NeedsYou] terminal session (work) +1 job -- Should I also update the lockfile?",
             "[NeedsYou] Desktop session (site) -- Deploy to staging now?",
-            "limits: No Claude Code login found")) {
+            "limits: No Claude Code login found",
+            "-- Run the tests")) {
             if (-not $out.Contains($want)) { throw "missing in --dump output: $want" }
           }
           if ($out -notmatch "title: .* \?2") { throw "title should count 2 waiting sessions" }
+
+      - name: The eta skill leaves the processes it checks alone
+        run: |
+          $proc = Start-Process ping -ArgumentList '-n 60 127.0.0.1' -PassThru -WindowStyle Hidden
+          $env:CLAUDE_CODE_SESSION_ID = "ci-session"
+          python -I ../claude-skill/eta/eta.py add "Long job" --eta-in 300 --pid $proc.Id
+          $out = python -I ../claude-skill/eta/eta.py show | Out-String
+          Write-Host $out
+          if ($proc.HasExited) { throw "eta.py ended the process it was only meant to check" }
+          if ($out -notmatch "Long job: ~5 min left") { throw "unexpected eta.py output" }
+          $proc | Stop-Process
+          Start-Sleep 1
+          $out = python -I ../claude-skill/eta/eta.py show | Out-String
+          if ($out -notmatch "done \(process exited\)") { throw "a finished process should show as done: $out" }
+          python -I ../claude-skill/eta/eta.py clear | Out-Null
 
       - name: Run the tray app
         run: |

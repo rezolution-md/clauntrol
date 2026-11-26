@@ -199,6 +199,7 @@ public static class FlyoutContent
                 Text = row.Detail, FontSize = 12, Foreground = new SolidColorBrush(theme.Secondary), TextWrapping = TextWrapping.Wrap,
                 MaxHeight = 34, TextTrimming = TextTrimming.CharacterEllipsis, FontFamily = UiFont,
             });
+        foreach (var eta in row.Etas) text.Children.Add(EtaLine(eta, model.Now, theme));
         var meta = new StackPanel { Orientation = WpfOrientation.Horizontal };
         meta.Children.Add(Text(row.Folder, 11, theme.Tertiary));
         if (row.BackgroundJobs > 0)
@@ -237,6 +238,31 @@ public static class FlyoutContent
             grid.Children.Add(button);
         }
         return grid;
+    }
+
+    /// <summary>"⏱ ~4 min · Building pages" with a thin progress bar when progress is known.</summary>
+    private static FrameworkElement EtaLine(EtaEstimate eta, DateTimeOffset now, Theme theme)
+    {
+        var finished = eta.State == EtaState.Finished;
+        var overdue = eta.State == EtaState.FinishesAt && eta.FinishesAt is { } at && (at - now).TotalSeconds < -60;
+        var color = finished ? Color.FromRgb(0x30, 0xD1, 0x58) : overdue ? Theme.Orange : theme.Secondary;
+        var panel = new StackPanel { Margin = new Thickness(0, 1, 0, 1) };
+        var line = new TextBlock { FontSize = 12, Foreground = new SolidColorBrush(color), FontFamily = UiFont, TextTrimming = TextTrimming.CharacterEllipsis };
+        line.Inlines.Add(new System.Windows.Documents.Run((finished ? "✓ " : "⏱ ") + eta.Describe(now)) { FontWeight = FontWeights.SemiBold });
+        line.Inlines.Add(new System.Windows.Documents.Run(" · " + eta.Label));
+        panel.Children.Add(line);
+        if (eta.Fraction is { } f && !finished)
+        {
+            var bar = new Grid { Width = 140, Height = 3, HorizontalAlignment = WpfHorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 0) };
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(f, 0.02), GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1 - f, 0), GridUnitType.Star) });
+            var track = new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(theme.Track) };
+            Grid.SetColumnSpan(track, 2);
+            bar.Children.Add(track);
+            bar.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Color.FromRgb(0x40, 0xC8, 0xE0)) });
+            panel.Children.Add(bar);
+        }
+        return panel;
     }
 
     private static FrameworkElement LimitRow(LimitWindow w, DateTimeOffset now, Theme theme)

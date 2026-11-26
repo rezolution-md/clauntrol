@@ -76,6 +76,7 @@ public sealed class AppModel
             ConfigDir = Paths.ClaudeConfig,
             DesktopDirs = Paths.DesktopSessionDirs(Settings.DesktopSessionsDir),
             Jobs = jobs.Counts,
+            EtaDir = Eta.DefaultDir,
         };
         IReadOnlyList<SessionRow> loaded;
         try { loaded = reader.Load(); } catch { loaded = []; }
@@ -204,9 +205,11 @@ public sealed class AppModel
         };
         demoRows =
         [
-            new() { Id = "d1", Title = "Refactor payment webhooks", Folder = "shop-api", Group = Group.Working, LastActivity = t },
+            new() { Id = "d1", Title = "Refactor payment webhooks", Folder = "shop-api", Group = Group.Working, LastActivity = t,
+                    Etas = [new EtaEstimate("Running the test suite", EtaState.FinishesAt, t.AddSeconds(130), 0.7)] },
             new() { Id = "d2", Title = "Migrate blog to Astro", Folder = "blog", Group = Group.Background, BackgroundJobs = 1,
-                    Detail = "building 1,240 pages; will check the output when done", LastActivity = Ago(6) },
+                    Detail = "building 1,240 pages; will check the output when done", LastActivity = Ago(6),
+                    Etas = [new EtaEstimate("Building pages", EtaState.FinishesAt, t.AddMinutes(4), 0.42)] },
             new() { Id = "d3", Title = "Fix flaky login test", Folder = "web-app", Group = Group.NeedsYou,
                     Detail = "Should I remove the retry, or keep it and raise the timeout?", LastActivity = Ago(12) },
             new() { Id = "d4", Title = "Weekly analytics report", Folder = "reports", Group = Group.NeedsYou,

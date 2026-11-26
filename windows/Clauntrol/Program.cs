@@ -59,6 +59,7 @@ public static class Program
             if (r.BackgroundJobs > 0) line += $" +{r.BackgroundJobs} job";
             if (r.Detail.Length > 0) line += " -- " + r.Detail;
             Console.WriteLine(line);
+            foreach (var e in r.Etas) Console.WriteLine($"    eta: {e.Describe(DateTimeOffset.UtcNow)} -- {e.Label}");
         }
         if (model.Usage.Snapshot is { } s)
             foreach (var w in s.Windows)

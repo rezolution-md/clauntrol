@@ -226,6 +226,25 @@ Not tested yet, because nobody on the project runs Windows:
 
 If you try it, an issue saying what worked and what didn't is very welcome.
 
+## ETA countdowns
+
+A session running something long in the background can record how long it expects it to
+take, and Clauntrol shows a countdown under that session, on every platform:
+"⏱ ~4 min · Building pages" with a progress bar. If the session points Clauntrol at the
+command's output, Clauntrol keeps re-reading the latest `done/total` from it, so the
+countdown stays current with no further effort from the session.
+
+Sessions record estimates with the `eta` skill in [`claude-skill/eta`](claude-skill/eta).
+Install it for your Claude Code:
+
+```bash
+mkdir -p ~/.claude/skills && cp -R claude-skill/eta ~/.claude/skills/
+```
+
+On Windows, copy the `claude-skill\eta` folder into `%USERPROFILE%\.claude\skills\`. The
+skill needs Python 3. Claude then uses it on its own when it starts long background work,
+or when you ask for an ETA (`/eta`). Estimates are kept in `~/.claude/eta/<session>.json`.
+
 ## How it works and what it touches
 
 Everything happens on your Mac, apart from one request to Anthropic.
