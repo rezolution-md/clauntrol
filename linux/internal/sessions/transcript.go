@@ -144,9 +144,25 @@ func QuestionLine(text string) (string, bool) {
 		if !strings.HasSuffix(cleaned, "?") {
 			return "", false
 		}
-		return cleanLine(line), true
+		return lastSentence(cleanLine(line)), true
 	}
 	return "", false
+}
+
+// lastSentence keeps only the final sentence of a line, so a paragraph that ends with a
+// question shows just the question.
+func lastSentence(line string) string {
+	body := strings.TrimRight(line, "?*_`\"'”’)] ")
+	cut := -1
+	for _, sep := range []string{". ", "! ", "? "} {
+		if i := strings.LastIndex(body, sep); i > cut {
+			cut = i + len(sep) - 1
+		}
+	}
+	if cut < 0 {
+		return line
+	}
+	return strings.TrimSpace(line[cut+1:])
 }
 
 // FirstLine is the first non-empty line of a message, without markdown markers.

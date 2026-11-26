@@ -314,6 +314,9 @@ func TestQuestionLine(t *testing.T) {
 		{"He asked \"why?\"", "He asked \"why?\"", true},
 		{"(Ready to merge?)", "(Ready to merge?)", true},
 		{"Is it ok? Yes, it is.", "", false},
+		{"The next step is the check. It takes a minute. Should I run it now, or hold off?", "Should I run it now, or hold off?", true},
+		{"Two options: keep it, or drop it?", "Two options: keep it, or drop it?", true},
+		{"Version 2.1 is out. Upgrade?", "Upgrade?", true},
 		{"All set.", "", false},
 		{"", "", false},
 	}
