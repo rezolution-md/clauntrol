@@ -19,6 +19,7 @@ import (
 // Deps are what the tray reads from; main wires the real ones.
 type Deps struct {
 	Reader   *sessions.Reader
+	Snoozes  sessions.SnoozeStore
 	CacheDir string
 	Client   func() *usage.Client
 }
@@ -69,6 +70,7 @@ func (a *app) ready() {
 
 func (a *app) refreshSessions() {
 	rows, err := a.deps.Reader.Load()
+	rows = a.deps.Snoozes.Apply(rows, time.Now())
 	a.mu.Lock()
 	a.rows, a.rowsErr = rows, err
 	a.mu.Unlock()
@@ -139,6 +141,8 @@ const (
 	kindRefresh
 	kindRenew
 	kindQuit
+	kindSnooze
+	kindWake
 )
 
 type menuItem struct {
@@ -147,6 +151,7 @@ type menuItem struct {
 	tooltip string
 	checked bool
 	row     sessions.Row
+	hours   []int // snooze choices, for kindSnooze
 }
 
 func buildMenu(rows []sessions.Row, st usage.State, rowsErr error, notice string, renew bool, now time.Time) []menuItem {
@@ -176,7 +181,7 @@ func buildMenu(rows []sessions.Row, st usage.State, rowsErr error, notice string
 	if rowsErr != nil {
 		info("⚠ Couldn't read Claude Code's session files")
 	}
-	for g := sessions.Working; g <= sessions.Idle; g++ {
+	for g := sessions.Working; g <= sessions.Snoozed; g++ {
 		var group []sessions.Row
 		for _, r := range rows {
 			if r.Group == g {
@@ -189,9 +194,19 @@ func buildMenu(rows []sessions.Row, st usage.State, rowsErr error, notice string
 		items = append(items, menuItem{kind: kindSeparator})
 		info(fmt.Sprintf("%s (%d)", strings.ToUpper(g.Title()), len(group)))
 		for _, r := range group {
-			items = append(items, menuItem{kind: kindSession, label: sessionLabel(r), tooltip: r.Detail, row: r})
+			label := sessionLabel(r)
+			if g == sessions.Snoozed {
+				label += "  · until " + output.Until(r.SnoozedUntil, now)
+			}
+			items = append(items, menuItem{kind: kindSession, label: label, tooltip: r.Detail, row: r})
 			if r.Detail != "" && g != sessions.Idle {
 				info("      " + output.Truncate(r.Detail, 70))
+			}
+			switch g {
+			case sessions.NeedsYou:
+				items = append(items, menuItem{kind: kindSnooze, label: "      Snooze", row: r, hours: sessions.SnoozeChoices})
+			case sessions.Snoozed:
+				items = append(items, menuItem{kind: kindWake, label: "      Wake now", row: r})
 			}
 		}
 	}
@@ -266,6 +281,22 @@ func (a *app) rebuild(items []menuItem) {
 			})
 		case kindQuit:
 			a.listen(systray.AddMenuItem(it.label, ""), done, systray.Quit)
+		case kindSnooze:
+			parent := systray.AddMenuItem(it.label, "Hide from Needs you and the count for a while")
+			for _, h := range it.hours {
+				h := h
+				a.listen(parent.AddSubMenuItem(fmt.Sprintf("For %d hours", h), ""), done, func() {
+					_ = a.deps.Snoozes.SnoozeRow(it.row, h, time.Now())
+					a.refreshSessions()
+					a.render()
+				})
+			}
+		case kindWake:
+			a.listen(systray.AddMenuItem(it.label, "Move back to Needs you"), done, func() {
+				_ = a.deps.Snoozes.Wake(it.row.ID)
+				a.refreshSessions()
+				a.render()
+			})
 		}
 	}
 }

@@ -102,3 +102,19 @@ func TestTruncate(t *testing.T) {
 		t.Error(Truncate("héllo wörld", 6))
 	}
 }
+
+func TestTextShowsSnoozedWithWakeTimeAndCountExcludesIt(t *testing.T) {
+	until := now.Add(3 * time.Hour)
+	rs := append(append([]sessions.Row{}, rows...),
+		sessions.Row{ID: "6", SessionID: "abcdef123456", Title: "Pricing", Folder: "mk", Group: sessions.Snoozed, SnoozedUntil: until, Detail: "Shorter headline?"})
+	if got := Title(rs, state(64, 0)); got != "64% ▶3 ?2" {
+		t.Errorf("title %q", got)
+	}
+	text := Text(rs, state(64, 0), nil, now)
+	if !strings.Contains(text, "SNOOZED (1)") || !strings.Contains(text, "[abcdef12]  until "+until.Local().Format("15:04")) {
+		t.Errorf("text:\n%s", text)
+	}
+	if strings.Index(text, "SNOOZED") < strings.Index(text, "IDLE") {
+		t.Error("snoozed should be last")
+	}
+}

@@ -22,15 +22,16 @@ const (
 	NeedsYou
 	Unseen
 	Idle
+	Snoozed
 )
 
 func (g Group) String() string {
-	return [...]string{"working", "background", "needsYou", "unseen", "idle"}[g]
+	return [...]string{"working", "background", "needsYou", "unseen", "idle", "snoozed"}[g]
 }
 
 // Title is the heading shown above the group.
 func (g Group) Title() string {
-	return [...]string{"Working now", "Running in background", "Needs you", "Finished · not seen", "Idle"}[g]
+	return [...]string{"Working now", "Running in background", "Needs you", "Finished · not seen", "Idle", "Snoozed"}[g]
 }
 
 // Row is one session as shown to the user.
@@ -47,6 +48,7 @@ type Row struct {
 	Group          Group
 	LastActivity   time.Time
 	BackgroundJobs int
+	SnoozedUntil   time.Time // set only for rows in the Snoozed group
 }
 
 // Reader loads sessions. Zero-valued function fields use the real system.

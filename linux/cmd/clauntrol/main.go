@@ -27,6 +27,10 @@ Usage:
   clauntrol status --waybar      one JSON object for a Waybar custom module
   clauntrol status --line        one line for Polybar, i3blocks and similar
   clauntrol status --refresh     check the limits now instead of using recent numbers
+  clauntrol snooze <session> 2h|6h|24h
+                                 hide a waiting session from Needs you and the count
+  clauntrol wake <session>       end a snooze now
+                                 (<session> is the short id shown by status, or part of its title)
   clauntrol config               show settings
   clauntrol config renew on|off  let Clauntrol renew an expired Claude Code login
   clauntrol version
@@ -37,7 +41,8 @@ Unofficial; not made or endorsed by Anthropic.
 func main() {
 	args := os.Args[1:]
 	if len(args) == 0 {
-		tray.Run(tray.Deps{Reader: reader(), CacheDir: usage.DefaultCacheDir(), Client: client})
+		tray.Run(tray.Deps{Reader: reader(), Snoozes: sessions.DefaultSnoozeStore(),
+			CacheDir: usage.DefaultCacheDir(), Client: client})
 		return
 	}
 	switch args[0] {
@@ -45,6 +50,10 @@ func main() {
 		os.Exit(status(args[1:]))
 	case "config":
 		os.Exit(configure(args[1:]))
+	case "snooze":
+		os.Exit(snooze(args[1:]))
+	case "wake":
+		os.Exit(wake(args[1:]))
 	case "version", "--version", "-v":
 		fmt.Println("clauntrol", version)
 	case "help", "--help", "-h":
@@ -87,6 +96,7 @@ func status(args []string) int {
 		}
 	}
 	rows, rowsErr := reader().Load()
+	rows = sessions.DefaultSnoozeStore().Apply(rows, time.Now())
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	// Refresh only fetches when the shared pace allows, so bars can call this every few
@@ -104,6 +114,71 @@ func status(args []string) int {
 	default:
 		fmt.Print(output.Text(rows, st, rowsErr, now))
 	}
+	return 0
+}
+
+func snooze(args []string) int {
+	if len(args) != 2 {
+		fmt.Fprint(os.Stderr, "usage: clauntrol snooze <session> 2h|6h|24h\n")
+		return 2
+	}
+	hours := 0
+	for _, h := range sessions.SnoozeChoices {
+		if args[1] == fmt.Sprintf("%dh", h) || args[1] == fmt.Sprint(h) {
+			hours = h
+		}
+	}
+	if hours == 0 {
+		fmt.Fprintln(os.Stderr, "snooze for 2h, 6h or 24h")
+		return 2
+	}
+	store := sessions.DefaultSnoozeStore()
+	rows, _ := reader().Load()
+	rows = store.Apply(rows, time.Now())
+	var waiting []sessions.Row
+	for _, r := range rows {
+		if r.Group == sessions.NeedsYou {
+			waiting = append(waiting, r)
+		}
+	}
+	r, err := sessions.Find(waiting, args[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err, "(only sessions under Needs you can be snoozed)")
+		return 1
+	}
+	if err := store.SnoozeRow(r, hours, time.Now()); err != nil {
+		fmt.Fprintln(os.Stderr, "couldn't save the snooze:", err)
+		return 1
+	}
+	fmt.Printf("Snoozed %q until %s. It comes back earlier if it asks something new.\n",
+		r.Title, output.Until(time.Now().Add(time.Duration(hours)*time.Hour), time.Now()))
+	return 0
+}
+
+func wake(args []string) int {
+	if len(args) != 1 {
+		fmt.Fprint(os.Stderr, "usage: clauntrol wake <session>\n")
+		return 2
+	}
+	store := sessions.DefaultSnoozeStore()
+	rows, _ := reader().Load()
+	rows = store.Apply(rows, time.Now())
+	var snoozed []sessions.Row
+	for _, r := range rows {
+		if r.Group == sessions.Snoozed {
+			snoozed = append(snoozed, r)
+		}
+	}
+	r, err := sessions.Find(snoozed, args[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err, "(only snoozed sessions can be woken)")
+		return 1
+	}
+	if err := store.Wake(r.ID); err != nil {
+		fmt.Fprintln(os.Stderr, "couldn't save:", err)
+		return 1
+	}
+	fmt.Printf("%q is back under Needs you.\n", r.Title)
 	return 0
 }
 

@@ -26,8 +26,14 @@ The ring turns orange from 80 % and red from 95 %.
 | Needs you | Sessions whose last turn ended with a question for you, with the question |
 | Finished · not seen | Sessions that finished a turn since you last opened them |
 | Idle | Everything else, collapsed |
+| Snoozed | Waiting sessions you put aside, with when they come back, collapsed |
 
 Click a session to open it in the Claude desktop app.
+
+**Snoozing:** a session you're leaving to wait on purpose can be snoozed for 2, 6 or
+24 hours with the moon button next to it. It moves to "Snoozed" and stops counting in the
+menu bar. It comes back when the time is up, or earlier if it asks something new or stops
+waiting. The bell button wakes it straight away.
 
 ## Requirements (macOS)
 
@@ -69,6 +75,20 @@ The Linux version is one program, `clauntrol`, with three ways to use it:
 - **Bar module** (`clauntrol status --waybar` or `--line`) for Waybar, Polybar, i3blocks
   and similar.
 - **Terminal** (`clauntrol status`): a readable summary.
+
+Snoozing works here too: each waiting session in the tray menu has a "Snooze" submenu
+(2, 6 or 24 hours), and snoozed ones have "Wake now". From a terminal or bar setup:
+
+```bash
+clauntrol snooze 9f8e7d6c 6h
+```
+
+```bash
+clauntrol wake 9f8e7d6c
+```
+
+The id is the one `clauntrol status` shows in brackets; part of the session's title works
+too. Snoozes are kept in `~/.local/state/clauntrol/snoozes.json`.
 
 ### Where your sessions run
 

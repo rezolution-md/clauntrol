@@ -92,7 +92,7 @@ func Text(rows []sessions.Row, st usage.State, sessionsErr error, now time.Time)
 	if sessionsErr != nil {
 		b.WriteString("! Couldn't read Claude Code's session files.\n")
 	}
-	for g := sessions.Working; g <= sessions.Idle; g++ {
+	for g := sessions.Working; g <= sessions.Snoozed; g++ {
 		var group []sessions.Row
 		for _, r := range rows {
 			if r.Group == g {
@@ -105,7 +105,12 @@ func Text(rows []sessions.Row, st usage.State, sessionsErr error, now time.Time)
 		fmt.Fprintf(&b, "\n%s (%d)\n", strings.ToUpper(g.Title()), len(group))
 		for _, r := range group {
 			line := "  " + r.Title + "  (" + r.Folder + ")"
-			if a := Ago(r.LastActivity, now); a != "" && r.Group != sessions.Working {
+			if r.Group == sessions.NeedsYou || r.Group == sessions.Snoozed {
+				line += "  [" + sessions.ShortID(r) + "]"
+			}
+			if r.Group == sessions.Snoozed {
+				line += "  until " + Until(r.SnoozedUntil, now)
+			} else if a := Ago(r.LastActivity, now); a != "" && r.Group != sessions.Working {
 				line += "  " + a
 			}
 			b.WriteString(line + "\n")
@@ -121,6 +126,15 @@ func Text(rows []sessions.Row, st usage.State, sessionsErr error, now time.Time)
 		b.WriteString("\nNo open Claude Code sessions.\n")
 	}
 	return b.String()
+}
+
+// Until is a wake-up time: "16:54" today, "Thu 09:30" later.
+func Until(t, now time.Time) string {
+	t = t.Local()
+	if t.Sub(now) < 20*time.Hour {
+		return t.Format("15:04")
+	}
+	return t.Format("Mon 15:04")
 }
 
 // Waybar is the JSON object Waybar's custom module expects.
