@@ -17,9 +17,12 @@ public struct SessionRow: Identifiable, Equatable {
     public let backgroundJobs: Int
     /// When a snoozed session comes back. Set only for rows in the `.snoozed` group.
     public let snoozedUntil: Date?
+    /// Finish estimates the session reported for its background work (the `eta` skill).
+    public let etas: [ETAEstimate]
 
     public init(id: String, title: String, folder: String, group: SessionGroup, detail: String,
-                lastActivity: Date?, backgroundJobs: Int = 0, snoozedUntil: Date? = nil) {
+                lastActivity: Date?, backgroundJobs: Int = 0, snoozedUntil: Date? = nil,
+                etas: [ETAEstimate] = []) {
         self.id = id
         self.title = title
         self.folder = folder
@@ -28,6 +31,7 @@ public struct SessionRow: Identifiable, Equatable {
         self.lastActivity = lastActivity
         self.backgroundJobs = backgroundJobs
         self.snoozedUntil = snoozedUntil
+        self.etas = etas
     }
     public var link: URL? {
         guard id.hasPrefix("local_") else { return nil }
@@ -42,15 +46,18 @@ public final class SessionReader {
     private let desktopDir: URL
     private let isAlive: (Int32) -> Bool
     private let shellJobs: () -> [Int32: Int]
+    private let etaDir: URL?
     private var desktopPaths: [String: URL] = [:]
 
     public init(liveDir: URL, desktopDir: URL,
                 isAlive: @escaping (Int32) -> Bool = SessionReader.processIsAlive,
-                shellJobs: @escaping () -> [Int32: Int] = SessionReader.runningShellJobs) {
+                shellJobs: @escaping () -> [Int32: Int] = SessionReader.runningShellJobs,
+                etaDir: URL? = nil) {
         self.liveDir = liveDir
         self.desktopDir = desktopDir
         self.isAlive = isAlive
         self.shellJobs = shellJobs
+        self.etaDir = etaDir
     }
 
     /// Shell commands started by Claude Code sessions, counted per session process.
@@ -97,7 +104,13 @@ public final class SessionReader {
             if desktop?["isArchived"] as? Bool == true { continue }
             let id = hostID ?? (live["sessionId"] as? String) ?? file.lastPathComponent
             guard seen.insert(id).inserted else { continue }
-            rows.append(Self.makeRow(id: id, live: live, desktop: desktop ?? [:], jobs: jobs[pid] ?? 0))
+            var etas: [ETAEstimate] = []
+            if let etaDir, let cli = live["sessionId"] as? String {
+                let now = Date()
+                etas = ETAReader.tasks(sessionId: cli, in: etaDir, now: now)
+                    .map { ETAReader.estimate($0, now: now, isAlive: isAlive) }
+            }
+            rows.append(Self.makeRow(id: id, live: live, desktop: desktop ?? [:], jobs: jobs[pid] ?? 0, etas: etas))
         }
         return rows.sorted {
             if $0.group != $1.group { return $0.group < $1.group }
@@ -105,7 +118,8 @@ public final class SessionReader {
         }
     }
 
-    static func makeRow(id: String, live: [String: Any], desktop: [String: Any], jobs: Int = 0) -> SessionRow {
+    static func makeRow(id: String, live: [String: Any], desktop: [String: Any], jobs: Int = 0,
+                        etas: [ETAEstimate] = []) -> SessionRow {
         let cwd = (desktop["cwd"] as? String) ?? (live["cwd"] as? String) ?? ""
         let title = nonEmpty(desktop["title"]) ?? nonEmpty(live["name"]) ?? "Untitled session"
         let summary = desktop["postTurnSummary"] as? [String: Any]
@@ -146,7 +160,7 @@ public final class SessionReader {
         let activity = millis(desktop["lastActivityAt"]) ?? millis(live["updatedAt"])
         return SessionRow(id: id, title: title, folder: (cwd as NSString).lastPathComponent,
                           group: group, detail: detail, lastActivity: activity,
-                          backgroundJobs: (live["status"] as? String) == "busy" ? 0 : jobs)
+                          backgroundJobs: (live["status"] as? String) == "busy" ? 0 : jobs, etas: etas)
     }
 
     private func desktopRecord(for id: String) -> [String: Any]? {

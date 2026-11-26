@@ -20,7 +20,7 @@ final class AppModel: ObservableObject {
     @Published var renewLogin = UserDefaults.standard.bool(forKey: AppModel.renewLoginKey)
     static let renewLoginKey = "renewLogin"
 
-    private let reader = SessionReader(liveDir: Paths.live, desktopDir: Paths.desktop)
+    private let reader = SessionReader(liveDir: Paths.live, desktopDir: Paths.desktop, etaDir: ETAReader.directory)
     private let client = UsageClient(store: SecurityCLIStore(), http: URLSessionHTTP(),
                                      allowRenewal: UserDefaults.standard.bool(forKey: AppModel.renewLoginKey))
     /// Set after a failure that repeating would not fix, so the app never hammers the login.
@@ -180,9 +180,11 @@ final class AppModel: ObservableObject {
             LimitWindow(id: "seven_day_opus", label: "Weekly · Opus", percent: 18, resetsAt: t.addingTimeInterval(3 * 86400 + 5 * 3600)),
         ], extraUsage: nil, fetchedAt: t)
         readRows = [
-            SessionRow(id: "demo1", title: "Refactor payment webhooks", folder: "shop-api", group: .working, detail: "", lastActivity: t),
+            SessionRow(id: "demo1", title: "Refactor payment webhooks", folder: "shop-api", group: .working, detail: "", lastActivity: t,
+                       etas: [ETAEstimate(label: "Running the test suite", state: .finishesAt(t.addingTimeInterval(130)), fraction: 0.7)]),
             SessionRow(id: "demo2", title: "Migrate blog to Astro", folder: "blog", group: .background,
-                       detail: "building 1,240 pages; will check the output when done", lastActivity: ago(6), backgroundJobs: 1),
+                       detail: "building 1,240 pages; will check the output when done", lastActivity: ago(6), backgroundJobs: 1,
+                       etas: [ETAEstimate(label: "Building pages", state: .finishesAt(t.addingTimeInterval(4 * 60)), fraction: 0.42)]),
             SessionRow(id: "demo3", title: "Fix flaky login test", folder: "web-app", group: .needsYou,
                        detail: "Should I remove the retry, or keep it and raise the timeout?", lastActivity: ago(12)),
             SessionRow(id: "demo4", title: "Weekly analytics report", folder: "reports", group: .needsYou,

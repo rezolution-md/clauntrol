@@ -251,6 +251,9 @@ struct SessionRowView: View {
                         Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             .multilineTextAlignment(.leading)
                     }
+                    ForEach(Array(row.etas.enumerated()), id: \.offset) { _, eta in
+                        ETALine(eta: eta, now: now)
+                    }
                     HStack(spacing: 6) {
                         Text(row.folder).font(.caption2).foregroundStyle(.tertiary)
                         if row.backgroundJobs > 0 {
@@ -268,5 +271,39 @@ struct SessionRowView: View {
         }
         .buttonStyle(.plain)
         .help("Open in Claude")
+    }
+}
+
+/// "⏱ ~4 min · Building pages" with a thin progress bar when the progress is known.
+struct ETALine: View {
+    let eta: ETAEstimate
+    let now: Date
+
+    var body: some View {
+        let finished = eta.state == .finished
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Image(systemName: finished ? "checkmark.circle" : "timer")
+                Text(ETAReader.describe(eta.state, now: now)).monospacedDigit().fontWeight(.semibold)
+                Text("· \(eta.label)").lineLimit(1)
+            }
+            .font(.caption)
+            .foregroundStyle(finished ? Color.green : overdue ? Color.orange : Color.secondary)
+            if let fraction = eta.fraction, !finished {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.12))
+                        Capsule().fill(Color.teal).frame(width: max(3, geo.size.width * fraction))
+                    }
+                }
+                .frame(width: 140, height: 3)
+            }
+        }
+        .padding(.top, 1)
+    }
+
+    private var overdue: Bool {
+        if case .finishesAt(let date) = eta.state { return date.timeIntervalSince(now) < -60 }
+        return false
     }
 }

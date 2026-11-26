@@ -30,7 +30,7 @@ public enum Snoozing {
             kept[row.id] = snooze
             return SessionRow(id: row.id, title: row.title, folder: row.folder, group: .snoozed,
                               detail: row.detail, lastActivity: row.lastActivity,
-                              backgroundJobs: row.backgroundJobs, snoozedUntil: snooze.until)
+                              backgroundJobs: row.backgroundJobs, snoozedUntil: snooze.until, etas: row.etas)
         }
         return (sorted(result), kept)
     }
