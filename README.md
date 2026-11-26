@@ -1,11 +1,11 @@
 # Clauntrol
 
 A small menu bar app for people who run several Claude Code sessions at once. One glance
-shows how much of your plan's usage limits is left, which sessions are working, and which
-ones are waiting for you. For macOS, for [Windows](#windows) as a tray icon with a panel, and
+shows how much of your plan's usage limits is left, which sessions are working and when their
+background work should finish, and which ones are waiting for you. For macOS, for [Windows](#windows) as a tray icon with a panel, and
 for [Linux](#linux) as a tray icon, bar module or terminal command.
 
-<img src="docs/popover.png" width="360" alt="Clauntrol popover: usage limits at the top, then sessions grouped as working now, running in background, needs you, finished but not seen, and idle">
+<img src="docs/popover.png" width="360" alt="Clauntrol popover: usage limits at the top, then sessions grouped as working now, running in background (with ETA countdowns), needs you, finished but not seen, idle and snoozed">
 
 > Clauntrol is an unofficial community tool. It is not made, endorsed or supported by
 > Anthropic. Claude and Claude Code are trademarks of Anthropic.
@@ -27,6 +27,9 @@ with the waiting count in Claude's orange. The ring turns orange from 80 % and r
 | Finished · not seen | Sessions that finished a turn since you last opened them |
 | Idle | Everything else, collapsed |
 | Snoozed | Waiting sessions you put aside, with when they come back, collapsed |
+
+Under a session that is running something long, an **ETA countdown** such as
+"⏱ ~4 min · Building pages" with a progress bar (see [ETA countdowns](#eta-countdowns)).
 
 Click a session to open it in the Claude desktop app.
 
@@ -68,7 +71,8 @@ In the `…` menu at the bottom of the popover you can turn on **Launch at login
 The Linux version is one program, `clauntrol`, with three ways to use it:
 
 - **Tray icon** (`clauntrol`): the same ring, with an orange dot when a session needs you.
-  Its menu lists the limits and your sessions in the same groups as on macOS. Works on
+  Its menu lists the limits and your sessions in the same groups as on macOS, with ETA
+  countdowns under sessions running something long. Works on
   desktops with StatusNotifierItem trays: KDE Plasma, Ubuntu (GNOME with its AppIndicator
   extension, on by default), Cinnamon, XFCE, MATE and others. Stock GNOME, as on Fedora or
   Debian, needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
@@ -175,8 +179,8 @@ Reports welcome.
 ## Windows
 
 A tray icon (the same ring, with a Claude-orange dot when a session needs you) that opens a
-panel like the macOS one when you click it: limits, sessions in the same groups, snooze and
-wake buttons, and a `…` menu with **Launch at login** and **Renew login automatically**.
+panel like the macOS one when you click it: limits, sessions in the same groups, ETA
+countdowns, snooze and wake buttons, and a `…` menu with **Launch at login** and **Renew login automatically**.
 Right-click the icon for Open, Refresh and Quit. Windows 10 and 11; the panel's translucent
 background needs Windows 11.
 
