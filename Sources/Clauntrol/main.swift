@@ -5,41 +5,45 @@ import SwiftUI
 
 let arguments = CommandLine.arguments
 
-if arguments.contains("--selftest-keychain") {
-    // Round-trips a throwaway item through /usr/bin/security; never touches the real login.
-    let store = SecurityCLIStore(service: "Clauntrol selftest")
-    var ok = true
-    for size in [200, 1200, 6000] {
-        let payload = Data(#"{"claudeAiOauth":{"accessToken":"\#(String(repeating: "x/+=", count: size / 4))"}}"#.utf8)
-        do {
-            try store.write(payload)
-            let back = try store.read()
-            print("\(size) bytes:", back == payload ? "ok" : "MISMATCH")
-            ok = ok && back == payload
-        } catch {
-            print("\(size) bytes: failed"); ok = false
+if arguments.contains("--statusline") {
+    // Run by Claude Code as its status line command: save the plan limits it passes in, then
+    // show whatever status line the user had before (or nothing).
+    let input = FileHandle.standardInput.readDataToEndOfFile()
+    StatusLineLimits.record(statusLineInput: input)
+    if let previous = ClaudeSettings().previousCommand() {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", previous]
+        let stdin = Pipe()
+        process.standardInput = stdin
+        process.standardOutput = FileHandle.standardOutput
+        process.standardError = FileHandle.standardError
+        if (try? process.run()) != nil {
+            stdin.fileHandleForWriting.write(input)
+            try? stdin.fileHandleForWriting.close()
+            process.waitUntilExit()
+            exit(process.terminationStatus)
         }
     }
-    exit(ok ? 0 : 1)
+    exit(0)
 }
 
 if arguments.contains("--dump") {
-    let reader = SessionReader(liveDir: Paths.live, desktopDir: Paths.desktop)
+    let reader = SessionReader(liveDir: Paths.live, desktopDir: Paths.desktop, etaDir: ETAReader.directory)
     let saved = UserDefaults.standard.data(forKey: "snoozes")
         .flatMap { try? JSONDecoder().decode([String: Snooze].self, from: $0) } ?? [:]
     for row in Snoozing.apply(reader.load(), snoozes: saved, now: Date()).rows {
         print("[\(row.group)\(row.backgroundJobs > 0 ? " +\(row.backgroundJobs) job" : "")] \(row.title) (\(row.folder))\(row.detail.isEmpty ? "" : " — \(row.detail)")")
+        for eta in row.etas { print("    eta: \(ETAReader.describe(eta.state, now: Date())) — \(eta.label)") }
     }
-    let client = UsageClient(store: SecurityCLIStore(), http: URLSessionHTTP(),
-                             allowRenewal: UserDefaults.standard.bool(forKey: AppModel.renewLoginKey))
-    do {
-        let usage = try await client.fetch()
-        for w in usage.windows + [usage.extraUsage].compactMap({ $0 }) {
+    print("connected to Claude Code's status line:", ClaudeSettings().isConnected() ? "yes" : "no")
+    if let usage = StatusLineLimits.read() {
+        for w in usage.windows {
             print("\(w.label): \(Int(w.percent.rounded()))%  resets in \(resetText(w.resetsAt, now: Date()))")
         }
-        if await client.saveWarning { print("WARNING: renewed login could not be saved to the Keychain") }
-    } catch {
-        print("limits unavailable: \(error)")
+        print("limits from Claude Code's status line, \(Int(Date().timeIntervalSince(usage.fetchedAt) / 60)) min ago")
+    } else {
+        print("no limits yet: they arrive with a Claude Code status line update")
     }
     exit(0)
 }

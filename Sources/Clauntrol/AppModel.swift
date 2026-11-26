@@ -13,27 +13,21 @@ enum Paths {
 final class AppModel: ObservableObject {
     @Published var rows: [SessionRow] = []
     @Published var usage: UsageSnapshot?
-    @Published var usageProblem: String?
-    @Published var saveWarning = false
+    /// Whether Clauntrol is Claude Code's status line command, which is how it gets the limits.
+    @Published var connected = false
+    @Published var connectProblem: String?
     @Published var now = Date()
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @Published var renewLogin = UserDefaults.standard.bool(forKey: AppModel.renewLoginKey)
-    static let renewLoginKey = "renewLogin"
 
     private let reader = SessionReader(liveDir: Paths.live, desktopDir: Paths.desktop, etaDir: ETAReader.directory)
-    private let client = UsageClient(store: SecurityCLIStore(), http: URLSessionHTTP(),
-                                     allowRenewal: UserDefaults.standard.bool(forKey: AppModel.renewLoginKey))
-    /// Set after a failure that repeating would not fix, so the app never hammers the login.
-    private var limitsPaused = false
-    private var pacer = FetchPacer()
-    private static let savedUsageKey = "lastUsageSnapshot"
+    private let claudeSettings = ClaudeSettings()
     private static let snoozesKey = "snoozes"
     /// Snoozed "Needs you" sessions, by session id.
     private var snoozes: [String: Snooze] = AppModel.loadSnoozes()
     /// The rows as read, before snoozes are applied.
     private var readRows: [SessionRow] = []
     private var timers: [Timer] = []
-    /// Demo mode shows made-up data only and never reads sessions, the Keychain or the network.
+    /// Demo mode shows made-up data only and never reads sessions or settings.
     private let demo: Bool
 
     init(demo: Bool = false) {
@@ -42,15 +36,9 @@ final class AppModel: ObservableObject {
             loadDemoData()
             return
         }
-        // Show the last known limits straight away; they are replaced as soon as a fetch succeeds.
-        if let data = UserDefaults.standard.data(forKey: Self.savedUsageKey) {
-            usage = try? JSONDecoder().decode(UsageSnapshot.self, from: data)
-        }
         refreshSessions()
-        // A relaunch right after a fetch reuses the saved numbers instead of asking again.
-        if (usage?.fetchedAt.timeIntervalSinceNow ?? -.infinity) < -60 { refreshLimits(manual: false) }
+        // Reading a small local file, so the limits refresh along with the sessions.
         schedule(every: 5) { [weak self] in self?.refreshSessions() }
-        schedule(every: 300) { [weak self] in self?.refreshLimits(manual: false) }
     }
 
     private func schedule(every seconds: TimeInterval, _ work: @escaping @MainActor () -> Void) {
@@ -78,8 +66,42 @@ final class AppModel: ObservableObject {
 
     func refreshSessions() {
         now = Date()
-        if !demo { readRows = reader.load() }
+        if !demo {
+            readRows = reader.load()
+            refreshLimits()
+        }
         applySnoozes()
+    }
+
+    /// The limits Claude Code last handed to its status line, which Clauntrol saved.
+    func refreshLimits() {
+        guard !demo else { return }
+        let fresh = StatusLineLimits.read(now: Date())
+        if fresh != usage { usage = fresh }
+        let isConnected = claudeSettings.isConnected()
+        if isConnected != connected { connected = isConnected }
+    }
+
+    /// Makes Clauntrol Claude Code's status line command, so it receives the limits.
+    func connectToClaudeCode() {
+        guard let executable = Bundle.main.executableURL?.path else { return }
+        do {
+            try claudeSettings.connect(executable: executable)
+            connectProblem = nil
+        } catch {
+            connectProblem = "Couldn't update ~/.claude/settings.json. Check that it is valid JSON."
+        }
+        refreshLimits()
+    }
+
+    func disconnectFromClaudeCode() {
+        do {
+            try claudeSettings.disconnect()
+            connectProblem = nil
+        } catch {
+            connectProblem = "Couldn't update ~/.claude/settings.json."
+        }
+        refreshLimits()
     }
 
     private func applySnoozes() {
@@ -114,59 +136,10 @@ final class AppModel: ObservableObject {
         return (try? JSONDecoder().decode([String: Snooze].self, from: data)) ?? [:]
     }
 
-    func refreshLimits(manual: Bool) {
-        guard !demo else { return }
-        if manual { limitsPaused = false }
-        guard !limitsPaused, pacer.begin(now: Date(), manual: manual) else { return }
-        Task {
-            do {
-                let fresh = try await client.fetch()
-                usage = fresh
-                usageProblem = nil
-                pacer.finish(.success, now: Date())
-                UserDefaults.standard.set(try? JSONEncoder().encode(fresh), forKey: Self.savedUsageKey)
-            } catch let error as UsageError {
-                pacer.finish(error == .http(429) ? .rateLimited : .failed, now: Date())
-                usageProblem = describe(error)
-                if case .renewalFailed = error { limitsPaused = true }
-                if error == .noLogin { limitsPaused = true }
-            } catch {
-                pacer.finish(.failed, now: Date())
-                usageProblem = "Couldn't load limits."
-            }
-            saveWarning = await client.saveWarning
-        }
-    }
-
-    func describe(_ error: UsageError) -> String {
-        switch error {
-        case .http(429):
-            let wait = pacer.heldUntil.map { max(1, Int(($0.timeIntervalSinceNow / 60).rounded(.up))) } ?? 5
-            let shown = usage == nil ? "" : " Showing the last known numbers."
-            return "Anthropic is limiting how often usage can be checked.\(shown) Trying again in \(wait) min."
-        case .loginExpired:
-            return "Your Claude Code login has expired. Run claude in a terminal to renew it, or turn on \"Renew login automatically\" in the … menu."
-        case .noLogin: return "No Claude Code login found. Run claude in a terminal and log in, then press Refresh."
-        case .renewalFailed(let code): return "Couldn't renew the login (\(code)). Run claude in a terminal to log in again, then press Refresh."
-        case .http(let code): return "Anthropic returned an error (\(code)). Will try again."
-        case .offline: return "Offline. Will try again."
-        case .unreadable: return "Couldn't read the usage reply."
-        }
-    }
-
     func open(_ row: SessionRow) {
         if let link = row.link, NSWorkspace.shared.open(link) { return }
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") {
             NSWorkspace.shared.openApplication(at: app, configuration: .init())
-        }
-    }
-
-    func setRenewLogin(_ on: Bool) {
-        UserDefaults.standard.set(on, forKey: Self.renewLoginKey)
-        renewLogin = on
-        Task {
-            await client.setAllowRenewal(on)
-            if on { refreshLimits(manual: true) }
         }
     }
 

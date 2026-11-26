@@ -43,10 +43,7 @@ struct PopoverView: View {
             footer.padding(.horizontal, 12).padding(.vertical, 8)
         }
         .frame(width: 360)
-        .onAppear {
-            model.refreshSessions()
-            model.refreshLimits(manual: false)
-        }
+        .onAppear { model.refreshSessions() }
     }
 
     // MARK: Limits
@@ -56,18 +53,23 @@ struct PopoverView: View {
             if let usage = model.usage {
                 ForEach(usage.windows) { LimitRow(window: $0, now: model.now) }
                 if let extra = usage.extraUsage { LimitRow(window: extra, now: model.now) }
-            } else if model.usageProblem == nil {
-                Text("Loading limits…").foregroundStyle(.secondary).font(.callout)
-            }
-            if let problem = model.usageProblem {
-                Label(problem, systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.secondary)
+            } else if model.connected {
+                Text("Limits appear after your next message in a Claude Code session that shows a status line (the terminal or an editor). Desktop-app sessions don't run one.")
+                    .foregroundStyle(.secondary).font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if model.saveWarning {
-                Label("Renewed login isn't saved to the Keychain yet. Keep this app open; it retries.",
-                      systemImage: "key")
-                    .font(.caption).foregroundStyle(.orange)
+            if !model.connected {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("To show your plan limits, Clauntrol reads what Claude Code passes to its status line. Connecting adds Clauntrol as the status line in ~/.claude/settings.json and keeps any status line you already have.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Connect to Claude Code") { model.connectToClaudeCode() }
+                        .controlSize(.small)
+                }
+            }
+            if let problem = model.connectProblem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -126,16 +128,14 @@ struct PopoverView: View {
                 Text("Limits updated \(ago(fetched, now: model.now))").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Refresh") {
-                model.refreshSessions()
-                model.refreshLimits(manual: true)
-            }
+            Button("Refresh") { model.refreshSessions() }
             Menu {
                 Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin },
                                                         set: { model.setLaunchAtLogin($0) }))
-                Toggle("Renew login automatically", isOn: Binding(get: { model.renewLogin },
-                                                                  set: { model.setRenewLogin($0) }))
-                    .help("When your Claude Code login expires, renew it and save it back to the Keychain. This replaces the login the claude command uses.")
+                if model.connected {
+                    Button("Disconnect from Claude Code") { model.disconnectFromClaudeCode() }
+                        .help("Removes Clauntrol from Claude Code's status line and puts back the one you had before.")
+                }
                 Divider()
                 Button("Quit Clauntrol") { NSApplication.shared.terminate(nil) }
             } label: {
