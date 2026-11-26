@@ -4,13 +4,15 @@ import SwiftUI
 struct PopoverView: View {
     @ObservedObject var model: AppModel
     @State private var showIdle: Bool
+    @State private var showSnoozed: Bool
     /// Measured height of the session list. A scroll view has no height of its own, and
     /// the menu bar window collapses it to nothing unless it is given one.
     @State private var listHeight: CGFloat = 200
 
-    init(model: AppModel, showIdle: Bool = false) {
+    init(model: AppModel, showIdle: Bool = false, showSnoozed: Bool = false) {
         self.model = model
         _showIdle = State(initialValue: showIdle)
+        _showSnoozed = State(initialValue: showSnoozed)
     }
 
     var body: some View {
@@ -23,7 +25,8 @@ struct PopoverView: View {
                     section("Running in background", .background, tint: .teal)
                     section("Needs you", .needsYou, tint: .orange)
                     section("Finished · not seen", .unseen, tint: .green)
-                    idleSection
+                    collapsible("Idle", .idle, tint: .gray, expanded: $showIdle)
+                    collapsible("Snoozed", .snoozed, tint: .purple, expanded: $showSnoozed)
                     if model.rows.isEmpty {
                         Text("No open Claude Code sessions.").foregroundStyle(.secondary).font(.callout)
                     }
@@ -77,30 +80,38 @@ struct PopoverView: View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 header("\(title) (\(rows.count))")
-                ForEach(rows) { SessionRowView(row: $0, tint: tint, now: model.now) { model.open($0) } }
+                ForEach(rows) { rowView($0, tint: tint) }
             }
         }
     }
 
-    @ViewBuilder private var idleSection: some View {
-        let rows = model.rows.filter { $0.group == .idle }
+    @ViewBuilder private func collapsible(_ title: String, _ group: SessionGroup, tint: Color,
+                                          expanded: Binding<Bool>) -> some View {
+        let rows = model.rows.filter { $0.group == group }
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
-                Button { showIdle.toggle() } label: {
+                Button { expanded.wrappedValue.toggle() } label: {
                     HStack(spacing: 4) {
-                        header("Idle (\(rows.count))")
-                        Image(systemName: showIdle ? "chevron.down" : "chevron.right")
+                        header("\(title) (\(rows.count))")
+                        Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right")
                             .font(.caption2).foregroundStyle(.secondary)
                         Spacer()
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if showIdle {
-                    ForEach(rows) { SessionRowView(row: $0, tint: .gray, now: model.now) { model.open($0) } }
+                if expanded.wrappedValue {
+                    ForEach(rows) { rowView($0, tint: tint) }
                 }
             }
         }
+    }
+
+    private func rowView(_ row: SessionRow, tint: Color) -> some View {
+        SessionRowView(row: row, tint: tint, now: model.now,
+                       open: { model.open($0) },
+                       snooze: { model.snooze($0, hours: $1) },
+                       wake: { model.wake($0) })
     }
 
     private func header(_ text: String) -> some View {
@@ -187,9 +198,41 @@ struct SessionRowView: View {
     let tint: Color
     let now: Date
     let open: (SessionRow) -> Void
+    var snooze: (SessionRow, Int) -> Void = { _, _ in }
+    var wake: (SessionRow) -> Void = { _ in }
     @State private var hovering = false
 
     var body: some View {
+        HStack(alignment: .top, spacing: 2) {
+            openButton
+            if row.group == .needsYou {
+                Menu {
+                    Section("Snooze") {
+                        ForEach(Snoozing.choices, id: \.self) { hours in
+                            Button("For \(hours) hours") { snooze(row, hours) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "moon.zzz")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .padding(.top, 5)
+                .opacity(hovering ? 1 : 0.45)
+                .help("Snooze: hide from Needs you and the menu bar count for a while")
+            } else if row.group == .snoozed {
+                Button { wake(row) } label: { Image(systemName: "bell") }
+                    .buttonStyle(.borderless)
+                    .padding(.top, 5)
+                    .opacity(hovering ? 1 : 0.45)
+                    .help("Wake now: move back to Needs you")
+            }
+        }
+        .onHover { hovering = $0 }
+    }
+
+    private var openButton: some View {
         Button { open(row) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Circle().fill(tint).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
@@ -197,7 +240,10 @@ struct SessionRowView: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(row.title).font(.callout.weight(.medium)).lineLimit(1)
                         Spacer(minLength: 6)
-                        if let last = row.lastActivity, row.group != .working {
+                        if let until = row.snoozedUntil {
+                            Text("until \(until.formatted(date: until.timeIntervalSince(now) > 20 * 3600 ? .abbreviated : .omitted, time: .shortened))")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        } else if let last = row.lastActivity, row.group != .working {
                             Text(ago(last, now: now)).font(.caption2).foregroundStyle(.tertiary)
                         }
                     }
@@ -221,7 +267,6 @@ struct SessionRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
         .help("Open in Claude")
     }
 }

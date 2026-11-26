@@ -27,6 +27,11 @@ final class AppModel: ObservableObject {
     private var limitsPaused = false
     private var pacer = FetchPacer()
     private static let savedUsageKey = "lastUsageSnapshot"
+    private static let snoozesKey = "snoozes"
+    /// Snoozed "Needs you" sessions, by session id.
+    private var snoozes: [String: Snooze] = AppModel.loadSnoozes()
+    /// The rows as read, before snoozes are applied.
+    private var readRows: [SessionRow] = []
     private var timers: [Timer] = []
     /// Demo mode shows made-up data only and never reads sessions, the Keychain or the network.
     private let demo: Bool
@@ -68,9 +73,40 @@ final class AppModel: ObservableObject {
 
     func refreshSessions() {
         now = Date()
-        guard !demo else { return }
-        let fresh = reader.load()
+        if !demo { readRows = reader.load() }
+        applySnoozes()
+    }
+
+    private func applySnoozes() {
+        let (fresh, kept) = Snoozing.apply(readRows, snoozes: snoozes, now: Date())
+        if kept != snoozes {
+            snoozes = kept
+            saveSnoozes()
+        }
         if fresh != rows { rows = fresh }
+    }
+
+    /// Hides a waiting session from "Needs you" and the menu bar count for some hours.
+    func snooze(_ row: SessionRow, hours: Int) {
+        snoozes[row.id] = Snooze(until: Date().addingTimeInterval(TimeInterval(hours) * 3600), question: row.detail)
+        saveSnoozes()
+        applySnoozes()
+    }
+
+    func wake(_ row: SessionRow) {
+        snoozes[row.id] = nil
+        saveSnoozes()
+        applySnoozes()
+    }
+
+    private func saveSnoozes() {
+        guard !demo else { return }
+        UserDefaults.standard.set(try? JSONEncoder().encode(snoozes), forKey: Self.snoozesKey)
+    }
+
+    private static func loadSnoozes() -> [String: Snooze] {
+        guard let data = UserDefaults.standard.data(forKey: snoozesKey) else { return [:] }
+        return (try? JSONDecoder().decode([String: Snooze].self, from: data)) ?? [:]
     }
 
     func refreshLimits(manual: Bool) {
@@ -138,7 +174,7 @@ final class AppModel: ObservableObject {
             LimitWindow(id: "seven_day", label: "Weekly", percent: 41, resetsAt: t.addingTimeInterval(3 * 86400 + 5 * 3600)),
             LimitWindow(id: "seven_day_opus", label: "Weekly · Opus", percent: 18, resetsAt: t.addingTimeInterval(3 * 86400 + 5 * 3600)),
         ], extraUsage: nil, fetchedAt: t)
-        rows = [
+        readRows = [
             SessionRow(id: "demo1", title: "Refactor payment webhooks", folder: "shop-api", group: .working, detail: "", lastActivity: t),
             SessionRow(id: "demo2", title: "Migrate blog to Astro", folder: "blog", group: .background,
                        detail: "building 1,240 pages; will check the output when done", lastActivity: ago(6), backgroundJobs: 1),
@@ -150,7 +186,11 @@ final class AppModel: ObservableObject {
                        detail: "dark mode done; screenshots in docs/", lastActivity: ago(25)),
             SessionRow(id: "demo6", title: "Dependency upgrades", folder: "shop-api", group: .idle,
                        detail: "all packages current; tests pass", lastActivity: ago(180)),
+            SessionRow(id: "demo7", title: "Pricing page copy", folder: "marketing", group: .needsYou,
+                       detail: "Go with the shorter headline?", lastActivity: ago(95)),
         ]
+        snoozes = ["demo7": Snooze(until: t.addingTimeInterval(5.5 * 3600), question: "Go with the shorter headline?")]
+        applySnoozes()
     }
 
     func setLaunchAtLogin(_ on: Bool) {

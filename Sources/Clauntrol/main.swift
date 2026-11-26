@@ -25,7 +25,9 @@ if arguments.contains("--selftest-keychain") {
 
 if arguments.contains("--dump") {
     let reader = SessionReader(liveDir: Paths.live, desktopDir: Paths.desktop)
-    for row in reader.load() {
+    let saved = UserDefaults.standard.data(forKey: "snoozes")
+        .flatMap { try? JSONDecoder().decode([String: Snooze].self, from: $0) } ?? [:]
+    for row in Snoozing.apply(reader.load(), snoozes: saved, now: Date()).rows {
         print("[\(row.group)\(row.backgroundJobs > 0 ? " +\(row.backgroundJobs) job" : "")] \(row.title) (\(row.folder))\(row.detail.isEmpty ? "" : " — \(row.detail)")")
     }
     let client = UsageClient(store: SecurityCLIStore(), http: URLSessionHTTP(),
@@ -70,7 +72,7 @@ if let index = arguments.firstIndex(of: "--snapshot"), arguments.count > index +
     probe.view.layoutSubtreeIfNeeded()
     RunLoop.main.run(until: Date().addingTimeInterval(0.5))
     print("ideal size:", probe.preferredContentSize, "intrinsic:", probe.view.intrinsicContentSize)
-    png(NSHostingView(rootView: PopoverView(model: model, showIdle: true)
+    png(NSHostingView(rootView: PopoverView(model: model, showIdle: true, showSnoozed: true)
         .background(Color(nsColor: .windowBackgroundColor))), to: base + "-popover.png")
     let label = HStack(spacing: 4) {
         Image(nsImage: Gauge.image(percent: model.usage?.headline?.percent))

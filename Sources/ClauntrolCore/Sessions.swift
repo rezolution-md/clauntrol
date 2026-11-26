@@ -2,7 +2,7 @@ import Foundation
 
 public enum SessionGroup: Int, Comparable, CaseIterable {
     /// Order is the order the groups are shown in: what is running first, then what waits on the user.
-    case working, background, needsYou, unseen, idle
+    case working, background, needsYou, unseen, idle, snoozed
     public static func < (a: SessionGroup, b: SessionGroup) -> Bool { a.rawValue < b.rawValue }
 }
 
@@ -15,9 +15,11 @@ public struct SessionRow: Identifiable, Equatable {
     public let lastActivity: Date?
     /// Shell commands the session left running in the background.
     public let backgroundJobs: Int
+    /// When a snoozed session comes back. Set only for rows in the `.snoozed` group.
+    public let snoozedUntil: Date?
 
     public init(id: String, title: String, folder: String, group: SessionGroup, detail: String,
-                lastActivity: Date?, backgroundJobs: Int = 0) {
+                lastActivity: Date?, backgroundJobs: Int = 0, snoozedUntil: Date? = nil) {
         self.id = id
         self.title = title
         self.folder = folder
@@ -25,6 +27,7 @@ public struct SessionRow: Identifiable, Equatable {
         self.detail = detail
         self.lastActivity = lastActivity
         self.backgroundJobs = backgroundJobs
+        self.snoozedUntil = snoozedUntil
     }
     public var link: URL? {
         guard id.hasPrefix("local_") else { return nil }
