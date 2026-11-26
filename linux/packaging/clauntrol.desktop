@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Clauntrol
+Comment=Claude plan limits and Claude Code sessions in the tray (unofficial)
+Exec=clauntrol
+Icon=utilities-system-monitor
+Terminal=false
+Categories=Utility;Development;
+X-GNOME-Autostart-enabled=true

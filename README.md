@@ -1,8 +1,9 @@
 # Clauntrol
 
-A small macOS menu bar app for people who run several Claude Code sessions at once. One
-glance shows how much of your plan's usage limits is left, which sessions are working, and
-which ones are waiting for you.
+A small menu bar app for people who run several Claude Code sessions at once. One glance
+shows how much of your plan's usage limits is left, which sessions are working, and which
+ones are waiting for you. For macOS, and for Linux as a tray icon, bar module or terminal
+command ([Linux](#linux)).
 
 <img src="docs/popover.png" width="360" alt="Clauntrol popover: usage limits at the top, then sessions grouped as working now, running in background, needs you, finished but not seen, and idle">
 
@@ -28,7 +29,7 @@ The ring turns orange from 80 % and red from 95 %.
 
 Click a session to open it in the Claude desktop app.
 
-## Requirements
+## Requirements (macOS)
 
 - macOS 14 or later.
 - Claude Code, logged in with a Claude subscription (`claude` in a terminal). The limits
@@ -37,7 +38,7 @@ Click a session to open it in the Claude desktop app.
   started only from a terminal are still listed, with less detail.
 - Xcode or the Xcode Command Line Tools (`xcode-select --install`) to build it.
 
-## Build and install
+## Build and install (macOS)
 
 ```bash
 git clone https://github.com/rezolution-md/clauntrol.git
@@ -56,6 +57,96 @@ unidentified developer. Run the tests with `scripts/test.sh`.
 
 In the `…` menu at the bottom of the popover you can turn on **Launch at login**.
 
+## Linux
+
+The Linux version is one program, `clauntrol`, with three ways to use it:
+
+- **Tray icon** (`clauntrol`): the same ring, with an orange dot when a session needs you.
+  Its menu lists the limits and your sessions in the same groups as on macOS. Works on
+  desktops with StatusNotifierItem trays: KDE Plasma, Ubuntu (GNOME with its AppIndicator
+  extension, on by default), Cinnamon, XFCE, MATE and others. Stock GNOME, as on Fedora or
+  Debian, needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
+- **Bar module** (`clauntrol status --waybar` or `--line`) for Waybar, Polybar, i3blocks
+  and similar.
+- **Terminal** (`clauntrol status`): a readable summary.
+
+### Where your sessions run
+
+| Where | What Clauntrol shows | Clicking it in the tray |
+|---|---|---|
+| Claude desktop app ([Linux beta](https://code.claude.com/docs/en/desktop-linux), Ubuntu/Debian) | Same as macOS: title, the session's question, "Finished · not seen" | Opens the session in the app |
+| VS Code with the Claude Code extension | Last message; a session whose last message is a question is under "Needs you" | Opens or focuses it in VS Code |
+| Terminal `claude` (also JetBrains) | Same as VS Code | Jumps to its tmux pane if it has one, otherwise copies `cd … && claude --resume …`, otherwise opens its folder |
+
+Outside the desktop app, "Needs you" is a guess from the session's last message, and
+"Finished · not seen" doesn't exist.
+
+### Install
+
+There are no downloads yet. With Go 1.23 or later:
+
+```bash
+git clone https://github.com/rezolution-md/clauntrol.git && cd clauntrol/linux
+```
+
+```bash
+CGO_ENABLED=0 go build -o ~/.local/bin/clauntrol ./cmd/clauntrol
+```
+
+To start the tray when you log in:
+
+```bash
+cp packaging/clauntrol.desktop ~/.config/autostart/
+```
+
+Waybar module (in `~/.config/waybar/config`, then add `"custom/clauntrol"` to a module list):
+
+```json
+"custom/clauntrol": {
+  "exec": "clauntrol status --waybar",
+  "return-type": "json",
+  "interval": 10
+}
+```
+
+The output's `class` is `normal`, `warn` or `critical` by the 5-hour limit, plus `needs-you`,
+`stale` (numbers older than 15 minutes) or `error` (no numbers at all), for styling.
+
+Polybar: a `custom/script` module with `exec = clauntrol status --line` and `interval = 10`.
+
+Bars can run it as often as they like: every Clauntrol process shares one cache
+(`~/.cache/clauntrol/`), so the usage service is asked at most once a minute in total.
+
+### Settings
+
+```bash
+clauntrol config
+```
+
+```bash
+clauntrol config renew on
+```
+
+Renewal works as on macOS (see below) and is also a checkbox in the tray menu. Clauntrol
+reads the login from `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR`). If the desktop
+app keeps its sessions somewhere other than `~/.config/Claude/claude-code-sessions`, set
+`desktopSessionsDir` in `~/.config/clauntrol/config.json`.
+
+### What has and hasn't been tested on Linux
+
+Tested in Debian containers:
+- the unit tests;
+- a real terminal Claude Code session (found, with its question);
+- the bar and terminal output;
+- the tray registering over D-Bus with the menu shown above.
+
+Not yet tested:
+- the tray's look on real desktops;
+- the Claude desktop app's Linux beta;
+- VS Code's open link (documented by Anthropic; untried in forks like Cursor).
+
+Reports welcome.
+
 ## How it works and what it touches
 
 Everything happens on your Mac, apart from one request to Anthropic.
@@ -66,7 +157,7 @@ Everything happens on your Mac, apart from one request to Anthropic.
   end-of-turn summaries). Background commands are spotted from the process list.
 - **Limits** come from `https://api.anthropic.com/api/oauth/usage`, the endpoint behind
   Claude Code's usage display, using the login Claude Code keeps in your Keychain
-  (`Claude Code-credentials`). The app asks at most once a minute, normally every
+  (`Claude Code-credentials`; on Linux, `~/.claude/.credentials.json`). The app asks at most once a minute, normally every
   5 minutes, and backs off for 5 to 30 minutes when told it is asking too often. The last
   numbers are kept on screen in the meantime.
 - Nothing else is sent anywhere. There is no analytics.
@@ -90,7 +181,7 @@ The usage endpoint and the desktop app's session files are undocumented and can 
 any Claude update. If the limits stop loading, the session list keeps working, and the
 other way round.
 
-## Command-line checks
+## Command-line checks (macOS)
 
 ```bash
 /Applications/Clauntrol.app/Contents/MacOS/Clauntrol --dump
@@ -108,6 +199,10 @@ Each of these, except `--demo`, asks for the limits once.
 
 - A session paused on a permission prompt shows as "Working now".
 - No notifications.
+
+## Tests
+
+macOS: `scripts/test.sh`. Linux: `cd linux && go test ./...`.
 
 ## License
 
